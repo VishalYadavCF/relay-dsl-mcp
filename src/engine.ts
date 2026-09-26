@@ -3,7 +3,7 @@ import { Workflow, WorkflowDsl } from "./dsl/types.js";
 import { normalize } from "./layout/normalize.js";
 import { Created, Editor } from "./ops/apply.js";
 import { OpError, ToolError } from "./ops/errors.js";
-import { Operation } from "./ops/schemas.js";
+import { Operation, OperationSchema } from "./ops/schemas.js";
 import { Issue, validate } from "./validate/validate.js";
 
 export type ApplyResult =
@@ -28,7 +28,12 @@ export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Cat
   const aliases = new Map<string, string>();
   const created: Created = {};
   for (let i = 0; i < ops.length; i++) {
-    const op = substitute(ops[i], aliases);
+    const parsed = OperationSchema.safeParse(substitute(ops[i], aliases));
+    if (!parsed.success) {
+      const msg = parsed.error.issues.slice(0, 3).map((x) => `${x.path.join(".") || "(op)"}: ${x.message}`).join("; ");
+      return { ok: false, errors: [{ ...(ops.length > 1 && { opIndex: i }), code: "INVALID_ARGS", message: msg, hint: `Check the arguments of '${(ops[i] as any)?.op}'.` }] };
+    }
+    const op = parsed.data;
     try {
       const out = ed.apply(op);
       const primary = Object.values(out)[0];

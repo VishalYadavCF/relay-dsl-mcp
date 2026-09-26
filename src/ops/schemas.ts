@@ -1,18 +1,25 @@
 import { z } from "zod";
 
+// Flat on purpose: several function-calling stacks (seen with hpoc + Gemini) collapse `anyOf`
+// to its last variant, so tool schemas avoid unions and the server enforces exclusivity.
 export const AnchorSchema = z
-  .union([
-    z.object({ after: z.string().describe("Insert directly after this node. After a merge/loop_end means after the whole block.") }),
-    z.object({ before: z.string().describe("Insert directly before this node.") }),
-    z.object({
-      inBlock: z.object({
+  .object({
+    after: z.string().optional().describe("Insert directly after this node. After a merge/loop_end means after the whole block."),
+    before: z.string().optional().describe("Insert directly before this node."),
+    inBlock: z
+      .object({
         blockId: z.string().describe("Router or loop node id"),
         branchId: z.string().optional().describe("Router branch id; defaults to 'body' for loops"),
-      }),
-      at: z.enum(["start", "end"]).default("end"),
-    }),
-  ])
-  .describe("Where to insert. Use node ids from get_workflow; never edge ids.");
+      })
+      .optional()
+      .describe("Insert inside a router branch or loop body"),
+    at: z.enum(["start", "end"]).optional().describe("With inBlock: start or end of the branch (default end)"),
+  })
+  .superRefine((a, ctx) => {
+    const n = [a.after, a.before, a.inBlock].filter((x) => x !== undefined).length;
+    if (n !== 1) ctx.addIssue({ code: "custom", message: "anchor needs exactly one of after | before | inBlock" });
+  })
+  .describe("Where to insert: exactly one of { after: nodeId } | { before: nodeId } | { inBlock: { blockId, branchId? }, at? }. Use node ids from get_workflow; never edge ids.");
 
 export const ConditionRuleSchema = z.object({
   field: z.string().describe("Usually a reference, e.g. ${node_1.output.data.order.order_amount}"),
@@ -30,7 +37,7 @@ export const ConditionRuleSchema = z.object({
     "is_empty",
     "is_not_empty",
   ]),
-  value: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  value: z.coerce.string().optional().describe("Value to compare against (numbers may be given as strings)"),
 });
 
 export const ConditionsSchema = z
@@ -119,6 +126,31 @@ export const OP_NAMES = Object.keys(OpShapes) as OpName[];
 
 const opVariant = <N extends OpName>(name: N) => z.object({ op: z.enum([name]), as: As, ...OpShapes[name] });
 
+/**
+ * What apply_operations exposes to the model: ONE flat object (no anyOf) whose `op` enum lists
+ * every operation and whose other fields are the union of all operations' fields, all optional.
+ * The engine re-validates each item against the strict per-operation OperationSchema.
+ */
+export const FlatOperationSchema = (() => {
+  const fields: Record<string, z.ZodTypeAny> = {};
+  const users: Record<string, string[]> = {};
+  for (const [name, shape] of Object.entries(OpShapes) as [OpName, Record<string, z.ZodTypeAny>][]) {
+    for (const [k, v] of Object.entries(shape)) {
+      if (!fields[k]) fields[k] = v;
+      (users[k] ??= []).push(name);
+    }
+  }
+  const shape: Record<string, z.ZodTypeAny> = {
+    op: z.enum(Object.keys(OpShapes) as [OpName, ...OpName[]]).describe("Which operation this item is"),
+    as: As,
+  };
+  for (const [k, v] of Object.entries(fields)) {
+    const base = (v as any).description as string | undefined;
+    shape[k] = v.optional().describe(`${base ? base + " " : ""}(used by: ${users[k].join(", ")})`);
+  }
+  return z.object(shape);
+})();
+
 export const OperationSchema = z.union([
   opVariant("set_trigger"),
   opVariant("insert_node"),
@@ -136,7 +168,10 @@ export const OperationSchema = z.union([
   opVariant("set_workflow_metadata"),
 ]);
 
-export type Operation = z.infer<typeof OperationSchema>;
+/** What callers write (defaults optional). */
+export type Operation = z.input<typeof OperationSchema>;
+/** What the engine executes (defaults applied, config parsed). */
+export type ParsedOperation = z.infer<typeof OperationSchema>;
 export type Anchor = z.infer<typeof AnchorSchema>;
 export type Conditions = z.infer<typeof ConditionsSchema>;
 export type BranchInput = z.infer<typeof BranchInputSchema>;

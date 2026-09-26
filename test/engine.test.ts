@@ -73,7 +73,7 @@ describe("routers", () => {
     expect(node(d, "node_2").type).toBe("router");
     expect(node(d, "node_3")).toMatchObject({ type: "merge", _ownerRouterId: "node_2" });
     const handles = d.edges.filter((e) => e.source === "node_2").map((e) => e.sourceHandle);
-    expect(handles).toEqual(["node_2-output-branch-1", "node_2-output-branch-2"]);
+    expect(handles).toEqual(["node_2-output-branch-1", "node_2-output-default"]);
     expect(next(d, "node_3")).toEqual(["end"]);
   });
 
@@ -97,8 +97,8 @@ describe("routers", () => {
     d = ok(d, [{ op: "insert_node", nodeType: "wait-node", anchor: { inBlock: { blockId: "node_2", branchId: "branch-3" } } }]).dsl;
     d = ok(d, [{ op: "rename_branch", routerId: "node_2", branchId: "branch-3", name: "Medium" }, { op: "remove_branch", routerId: "node_2", branchId: "branch-3" }]).dsl;
     expect(d.nodes.find((n) => n.id === "node_4")).toBeUndefined();
-    expect(node(d, "node_2").executionInfo?.branches.map((b: any) => b.id)).toEqual(["branch-1", "branch-2"]);
-    const dup = fail(d, [{ op: "set_branch_conditions", routerId: "node_2", branchId: "branch-2", conditions: { match: "all", rules: [{ field: "${node_1.output.data.order.order_amount}", operator: "greater_than", value: 1000 }] } }]);
+    expect(node(d, "node_2").executionInfo?.branches.map((b: any) => b.id)).toEqual(["branch-1", "default"]);
+    const dup = fail(d, [{ op: "set_branch_conditions", routerId: "node_2", branchId: "default", conditions: { match: "all", rules: [{ field: "${node_1.output.data.order.order_amount}", operator: "greater_than", value: 1000 }] } }]);
     expect(dup[0].code).toBe("DUPLICATE_CONDITIONS");
   });
 
@@ -108,7 +108,7 @@ describe("routers", () => {
     d = ok(d, [{ op: "end_branch", routerId: "node_2", branchId: "branch-1", discardNodes: true }]).dsl;
     const end = d.nodes.find((n) => n.id.startsWith("end-"))!;
     expect(end).toMatchObject({ type: "end", _mergeNodeId: "node_3", parentRouterId: "node_2", parentBranchId: "branch-1" });
-    expect(fail(d, [{ op: "end_branch", routerId: "node_2", branchId: "branch-2" }])[0].code).toBe("LAST_CONTINUING_BRANCH");
+    expect(fail(d, [{ op: "end_branch", routerId: "node_2", branchId: "default" }])[0].code).toBe("LAST_CONTINUING_BRANCH");
     d = ok(d, [{ op: "delete_node", nodeId: end.id }]).dsl;
     expect(d.edges.some((e) => e.sourceHandle === "node_2-output-branch-1" && e.target === "node_3")).toBe(true);
   });

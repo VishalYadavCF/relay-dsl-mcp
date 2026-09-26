@@ -34,7 +34,7 @@ import {
   triggerNode,
 } from "./builders.js";
 import { OpError } from "./errors.js";
-import { Anchor, BranchInput, Operation } from "./schemas.js";
+import { Anchor, BranchInput, ParsedOperation } from "./schemas.js";
 import { configureNode } from "./configure.js";
 
 export type Created = Record<string, string>;
@@ -123,7 +123,7 @@ export class Editor {
   resolveAnchor(anchor: Anchor): DslEdge {
     const g = this.graph();
     const p = this.parsed();
-    if ("after" in anchor) {
+    if (anchor.after !== undefined) {
       const n = this.node(anchor.after);
       if (isBlock(n)) {
         const conv = p.convergence.get(n.id);
@@ -140,7 +140,7 @@ export class Editor {
       if (out.length !== 1) throw new OpError("INVALID_STRUCTURE", `${n.id} has ${out.length} outgoing edges`, "Run validate_workflow.", n.id);
       return out[0];
     }
-    if ("before" in anchor) {
+    if (anchor.before !== undefined) {
       const n = this.node(anchor.before);
       if (isTrigger(n) || isStart(n)) throw new OpError("AMBIGUOUS_ANCHOR", `Nothing can precede the entry node ${n.id}`, `Use { after: "${n.id}" }.`, n.id);
       if (isConvergence(n)) {
@@ -151,6 +151,7 @@ export class Editor {
       if (inc.length !== 1) throw new OpError("INVALID_STRUCTURE", `${n.id} has ${inc.length} incoming edges`, "Run validate_workflow.", n.id);
       return inc[0];
     }
+    if (!anchor.inBlock) throw new OpError("INVALID_ARGS", "anchor needs exactly one of after | before | inBlock", "e.g. { after: \"node_2\" }");
     const block = this.node(anchor.inBlock.blockId);
     if (!isBlock(block)) throw new OpError("UNKNOWN_NODE", `${block.id} is not a router or loop`, "inBlock needs a router or loop id.", block.id);
     const branchId = anchor.inBlock.branchId ?? (isLoop(block) ? "body" : undefined);
@@ -158,7 +159,7 @@ export class Editor {
       throw new OpError("AMBIGUOUS_ANCHOR", `Router ${block.id} needs a branchId`, `Branches: ${declaredBranches(block).map((b) => `${b.id} ("${b.name}")`).join(", ")}`, block.id);
     }
     const first = this.branchEdge(g, block.id, branchId);
-    if (anchor.at !== "end") return first;
+    if (anchor.at === "start") return first;
     // Walk to the last edge of the branch: the one entering the convergence node or a branch end.
     const conv = p.convergence.get(block.id);
     let e = first;
@@ -250,7 +251,14 @@ export class Editor {
   addRouter(anchor: Anchor, name?: string, branches?: BranchInput[], executionType?: string): Created {
     const edge = this.resolveAnchor(anchor);
     const input: BranchInput[] = branches?.length ? branches : [{ name: "Branch 1" }, { name: "Otherwise", isDefault: true }];
-    const brs = input.map((b, i) => ({ id: b.isDefault && !branches ? "default" : `branch-${i + 1}`, name: b.name, ...(b.isDefault && { isDefault: true }) }));
+    // Upstream convention (DEFAULT_ROUTER_BRANCHES): the default branch is "default", others branch-1..n.
+    let k = 0;
+    let defaultTaken = false;
+    const brs = input.map((b) => {
+      const isDef = !!b.isDefault && !defaultTaken;
+      if (isDef) defaultTaken = true;
+      return { id: isDef ? "default" : `branch-${++k}`, name: b.name, ...(b.isDefault && { isDefault: true }) };
+    });
     const conditions: Record<string, unknown> = {};
     input.forEach((b, i) => {
       if (b.conditions) conditions[brs[i].id] = toRouterConditions(b.conditions, brs[i].id);
@@ -490,7 +498,7 @@ export class Editor {
     }
   }
 
-  apply(op: Operation): Created {
+  apply(op: ParsedOperation): Created {
     switch (op.op) {
       case "set_trigger":
         return this.setTrigger(op.nodeType, op.config);

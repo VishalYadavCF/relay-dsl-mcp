@@ -1,9 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { appendFileSync } from "node:fs";
 import { z } from "zod";
 import { Catalog } from "../catalog/catalog.js";
 import { Workflow } from "../dsl/types.js";
 import { applyOperations, withVersionBump } from "../engine.js";
-import { OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
+import { FlatOperationSchema, OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
 import { StoreError, WorkflowStore } from "../store/index.js";
 import { validate } from "../validate/validate.js";
 import { nodeDetails, renderTree } from "../view/tree.js";
@@ -30,7 +31,33 @@ function storeFail(e: unknown) {
   return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error)?.message ?? e), hint: "Check the workflowId; if it persists the backend is unavailable." }] }, true);
 }
 
-export function registerTools(server: McpServer, store: WorkflowStore, catalog: Catalog) {
+/** Optional JSONL audit of every tool call (RELAY_CALL_LOG), used by the eval for exact per-run metrics. */
+function logged(server: McpServer): McpServer["registerTool"] {
+  const path = process.env.RELAY_CALL_LOG;
+  const register = server.registerTool.bind(server) as any;
+  if (!path) return register;
+  return ((name: string, config: any, cb: any) =>
+    register(name, config, async (args: any, extra: any) => {
+      const started = Date.now();
+      const res = await cb(args, extra);
+      let body: any;
+      try {
+        body = JSON.parse(res.content?.[0]?.text ?? "{}");
+      } catch {
+        body = {};
+      }
+      const entry = { ts: new Date().toISOString(), ms: Date.now() - started, tool: name, workflowId: args?.workflowId, ok: !res.isError, errors: (body.errors ?? []).map((e: any) => e.code), ...(name === "apply_operations" && { ops: (args?.operations ?? []).map((o: any) => o.op) }) };
+      try {
+        appendFileSync(path, JSON.stringify(entry) + "\n");
+      } catch {
+        /* audit is best-effort */
+      }
+      return res;
+    })) as any;
+}
+
+export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Catalog) {
+  const server = { registerTool: logged(mcp) };
   const view = (wf: Workflow) => renderTree(wf, validate(wf.dsl, catalog));
 
   async function mutate(workflowId: string, ops: Operation[], dryRun = false) {
@@ -139,7 +166,7 @@ export function registerTools(server: McpServer, store: WorkflowStore, catalog: 
         `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}). Operations:\n${opList}`,
       inputSchema: {
         workflowId: z.string(),
-        operations: z.array(OperationSchema).min(1),
+        operations: z.array(FlatOperationSchema).min(1).describe("Ordered operations; each item sets `op` plus that operation's fields"),
         dryRun: z.boolean().optional().describe("Validate without saving"),
       },
     },
