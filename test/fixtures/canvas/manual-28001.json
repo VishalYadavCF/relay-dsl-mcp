@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "metadata": { "displayName": "Agent-27-Sep-2026-044326", "description": "" },
+  "nodes": [
+    {
+      "id": "node_1",
+      "type": "trigger",
+      "position": { "x": 250, "y": 100 },
+      "data": {
+        "id": "event_refund_status_001",
+        "icon": "default",
+        "name": "Refund Status",
+        "type": "trigger",
+        "inputs": [],
+        "outputs": [],
+        "version": 1,
+        "category": "cat_event_based",
+        "parameters": {
+          "eventData": {
+            "status": "active",
+            "category": "cat_event_based",
+            "event_id": "event_refund_status_001",
+            "event_type": "REFUND_STATUS_WEBHOOK",
+            "description": "Runs when a refund status changes — confirm to the customer, update accounting, or flag high-value refunds",
+            "display_name": "Refund Status"
+          },
+          "conditions": [],
+          "triggerGroup": { "icon": "rotate-ccw", "name": "refund", "group_id": "group_refund_001", "display_name": "Refund" },
+          "conditionLogic": []
+        },
+        "properties": [],
+        "description": "Runs when a refund status changes — confirm to the customer, update accounting, or flag high-value refunds",
+        "displayName": "Refund Status"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "position": { "x": 250, "y": 1720 },
+      "data": {
+        "id": "end",
+        "icon": "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==",
+        "name": "End",
+        "type": "end",
+        "version": 1,
+        "properties": [],
+        "description": "",
+        "displayName": "End",
+        "parameters": {}
+      }
+    },
+    {
+      "id": "node_2",
+      "type": "router",
+      "position": { "x": 255.0885359660341, "y": 269.46878420379517 },
+      "data": {
+        "id": "router",
+        "icon": "data:image/svg+xml;base64,PCFET0NUWVBFIHN2ZyBQVUJMSUMgIi0vL1czQy8vRFREIFNWRyAxLjEvL0VOIiAiaHR0cDovL3d3dy53My5vcmcvR3JhcGhpY3MvU1ZHLzEuMS9EVEQvc3ZnMTEuZHRkIj4KCjwhLS0gVXBsb2FkZWQgdG86IFNWRyBSZXBvLCB3d3cuc3ZncmVwby5jb20sIFRyYW5zZm9ybWVkIGJ5OiBTVkcgUmVwbyBNaXhlciBUb29scyAtLT4KPHN2ZyB3aWR0aD0iODAwcHgiIGhlaWdodD0iODAwcHgiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KCjxnIGlkPSJTVkdSZXBvX2JnQ2FycmllciIgc3Ryb2tlLXdpZHRoPSIwIi8+Cgo8ZyBpZD0iU1ZHUmVwb190cmFjZXJDYXJyaWVyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KCjxnIGlkPSJTVkdSZXBvX2ljb25DYXJyaWVyIj4gPHBhdGggZD0iTTEgMi4wMDAwMUwyIDFMMTQgNVY3TDEwLjAxMDIgOC41OTU5NUwxNC43MDcxIDEzLjI5MjlMMTMuMjkyOSAxNC43MDcxTDguNTk1OTQgMTAuMDEwMkw3IDE0SDVMMSAyLjAwMDAxWiIgZmlsbD0iIzY5MzBDQSIvPiA8L2c+Cgo8L3N2Zz4=",
+        "name": "Router",
+        "type": "router",
+        "version": 1,
+        "parameters": {},
+        "properties": [],
+        "description": "Route agent to different paths based on conditions",
+        "displayName": "Router"
+      },
+      "executionInfo": {
+        "branches": [
+          { "id": "branch-1", "name": "High" },
+          { "id": "default", "name": "Otherwise", "isDefault": true }
+        ],
+        "conditions": {
+          "branch-1": {
+            "groups": [
+              {
+                "id": "group-1",
+                "conditions": [{ "id": "condition-1790464442952", "field": "${node_1.output.data.refund.refund_amount}", "value": "5000", "operator": "greater_than" }],
+                "logicalOperator": "AND"
+              }
+            ],
+            "logicalOperator": "OR"
+          }
+        },
+        "executionType": "EXECUTE_FIRST_MATCH"
+      }
+    },
+    {
+      "id": "node_3",
+      "type": "merge",
+      "position": { "x": 255.0885359660341, "y": 789.4687842037952 },
+      "data": {
+        "id": "merge",
+        "icon": "",
+        "name": "Merge",
+        "type": "merge",
+        "label": "Merge",
+        "version": 1,
+        "parameters": { "_meta": { "category": "flow", "nodeType": "merge" } },
+        "properties": [],
+        "description": "All branches converge here",
+        "displayName": "Merge"
+      },
+      "_ownerRouterId": "node_2"
+    },
+    {
+      "id": "node_4",
+      "type": "action.node",
+      "position": { "x": 124.993896484375, "y": 620 },
+      "data": {
+        "id": "gmail-send_email",
+        "icon": "https://cashfreelogo.cashfree.com/relay/gmail.svg",
+        "name": "Gmail",
+        "type": "action.node",
+        "version": 1,
+        "parameters": {
+          "receiver": ["someemail@gmail.com"],
+          "subject": "Test",
+          "body_type": "plain_text",
+          "body": "some body",
+          "draft": false,
+          "sender_name": "test",
+          "from": "test@gmail.com",
+          "connection": 335,
+          "_meta": {
+            "pieceName": "gmail",
+            "actionName": "send_email",
+            "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/gmail.svg",
+            "pieceVersion": "0.11.4",
+            "pieceDisplayName": "Gmail",
+            "actionDisplayName": "Send Email"
+          }
+        },
+        "properties": [],
+        "description": "Send Email",
+        "displayName": "Gmail"
+      },
+      "executionInfo": {
+        "auth": { "connectionId": 335 },
+        "config": {
+          "receiver": ["someemail@gmail.com"],
+          "subject": "Test",
+          "body_type": "plain_text",
+          "body": "some body",
+          "draft": false,
+          "sender_name": "test",
+          "from": "test@gmail.com",
+          "connection": 335
+        },
+        "plugin": { "id": "gmail", "name": "Gmail", "version": "0.11.4" },
+        "actionName": "send_email",
+        "metadata": { "continueOnFailure": false, "retryOnError": false }
+      },
+      "parentBranchId": "branch-1",
+      "parentRouterId": "node_2",
+      "parentBranchNodeType": "router"
+    },
+    {
+      "id": "node_6",
+      "type": "loop",
+      "position": { "x": 250, "y": 1020 },
+      "data": {
+        "id": "loop",
+        "name": "Loop",
+        "displayName": "Loop",
+        "description": "Repeat a set of steps for each item",
+        "type": "loop",
+        "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiM2OTMwQ0EiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMyA5VjhhNCA0IDAgMCAxIDQtNGgxMyIvPjxwYXRoIGQ9Ik0xNiAxbDQgMy00IDMiLz48cGF0aCBkPSJNMjEgMTV2MWE0IDQgMCAwIDEtNCA0SDQiLz48cGF0aCBkPSJNOCAyM2wtNC0zIDQtMyIvPjwvZz48L3N2Zz4K",
+        "version": 1,
+        "properties": [],
+        "parameters": {}
+      },
+      "executionInfo": {
+        "loopType": "FOR_EACH",
+        "items": "${node_1.output.data.refund.refund_splits}",
+        "branches": [{ "id": "body", "name": "Loop body" }],
+        "children": ["node_8"]
+      }
+    },
+    {
+      "id": "node_7",
+      "type": "loop_end",
+      "position": { "x": 250, "y": 1540 },
+      "data": {
+        "id": "loop-end",
+        "version": 1,
+        "type": "loop_end",
+        "icon": "",
+        "label": "Loop end",
+        "name": "Loop end",
+        "displayName": "Loop end",
+        "description": "Marks the end of the loop body",
+        "properties": [],
+        "parameters": { "_meta": { "nodeType": "loop_end", "category": "flow" } }
+      },
+      "_ownerLoopId": "node_6"
+    },
+    {
+      "id": "node_8",
+      "type": "action.wait",
+      "position": { "x": 400, "y": 1340 },
+      "data": {
+        "id": "wait-node",
+        "name": "Wait 2",
+        "displayName": "Wait",
+        "description": "Pause the agent for a specified duration before continuing",
+        "type": "action.wait",
+        "category": "wait",
+        "version": 1,
+        "properties": [],
+        "icon": "default",
+        "parameters": {}
+      },
+      "parentBranchId": "body",
+      "parentBranchNodeType": "loop",
+      "parentRouterId": "node_6",
+      "executionInfo": { "waitType": "duration", "durationValue": "5", "durationUnit": "minutes" }
+    }
+  ],
+  "edges": [
+    { "id": "edge-1", "source": "node_1", "target": "node_2" },
+    { "id": "edge-3", "source": "node_2", "target": "node_3", "sourceHandle": "node_2-output-default" },
+    { "id": "edge-2", "source": "node_2", "target": "node_4", "sourceHandle": "node_2-output-branch-1" },
+    { "id": "edge-5", "source": "node_4", "target": "node_3" },
+    { "id": "edge-4", "source": "node_3", "target": "node_6" },
+    { "id": "edge-8", "source": "node_7", "target": "end" },
+    { "id": "edge-7", "source": "node_6", "target": "node_8", "sourceHandle": "node_6-output-body" },
+    { "id": "edge-9", "source": "node_8", "target": "node_7" }
+  ]
+}

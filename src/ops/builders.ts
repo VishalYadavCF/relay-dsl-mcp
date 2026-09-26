@@ -7,6 +7,13 @@ import { Conditions } from "./schemas.js";
 
 const at = { x: 0, y: 0 };
 
+// Icons/descriptions exactly as the canvas persists them (observed in canvas-built workflow 28001, gamma).
+export const CANVAS_ICONS = {
+  router: "data:image/svg+xml;base64,PCFET0NUWVBFIHN2ZyBQVUJMSUMgIi0vL1czQy8vRFREIFNWRyAxLjEvL0VOIiAiaHR0cDovL3d3dy53My5vcmcvR3JhcGhpY3MvU1ZHLzEuMS9EVEQvc3ZnMTEuZHRkIj4KCjwhLS0gVXBsb2FkZWQgdG86IFNWRyBSZXBvLCB3d3cuc3ZncmVwby5jb20sIFRyYW5zZm9ybWVkIGJ5OiBTVkcgUmVwbyBNaXhlciBUb29scyAtLT4KPHN2ZyB3aWR0aD0iODAwcHgiIGhlaWdodD0iODAwcHgiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KCjxnIGlkPSJTVkdSZXBvX2JnQ2FycmllciIgc3Ryb2tlLXdpZHRoPSIwIi8+Cgo8ZyBpZD0iU1ZHUmVwb190cmFjZXJDYXJyaWVyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KCjxnIGlkPSJTVkdSZXBvX2ljb25DYXJyaWVyIj4gPHBhdGggZD0iTTEgMi4wMDAwMUwyIDFMMTQgNVY3TDEwLjAxMDIgOC41OTU5NUwxNC43MDcxIDEzLjI5MjlMMTMuMjkyOSAxNC43MDcxTDguNTk1OTQgMTAuMDEwMkw3IDE0SDVMMSAyLjAwMDAxWiIgZmlsbD0iIzY5MzBDQSIvPiA8L2c+Cgo8L3N2Zz4=",
+  loop: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZyBmaWxsPSJub25lIiBzdHJva2U9IiM2OTMwQ0EiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMyA5VjhhNCA0IDAgMCAxIDQtNGgxMyIvPjxwYXRoIGQ9Ik0xNiAxbDQgMy00IDMiLz48cGF0aCBkPSJNMjEgMTV2MWE0IDQgMCAwIDEtNCA0SDQiLz48cGF0aCBkPSJNOCAyM2wtNC0zIDQtMyIvPjwvZz48L3N2Zz4K",
+  end: "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==",
+};
+
 export const APPROVAL_DECISION_PATH = "output.response.body.decision";
 export const isApprovalAction = (e: CatalogEntry) => e.kind === "piece_action" && (e.piece?.actionName ?? "").toLowerCase().includes("request_approval");
 
@@ -40,6 +47,7 @@ export function pieceNode(id: string, e: CatalogEntry, name?: string): DslNode {
       plugin: { id: p.pieceName, name: p.pieceDisplayName, version: p.pieceVersion },
       auth: { connectionId: null },
       config: {},
+      metadata: { continueOnFailure: false, retryOnError: false },
     },
   };
 }
@@ -95,7 +103,7 @@ const BUILTIN_DATA: Record<string, { name: string; displayName: string; descript
   [NodeId.CODE]: { name: "Code", displayName: "Code", description: "Write and execute custom JavaScript to transform data or run logic", type: NodeType.CODE, category: "utils", icon: "https://cdn.activepieces.com/pieces/code.png" },
   [NodeId.PROMPT]: { name: "Prompt generator", displayName: "Prompt", description: "Prompt generator", type: NodeType.PROMPT, category: "utils", icon: "" },
   [NodeId.SET_VARIABLE]: { name: "Set Variable", displayName: "Set Variable", description: "Set Variable", type: NodeType.SET_VARIABLE, category: "utils", icon: "" },
-  [NodeId.WAIT]: { name: "Wait", displayName: "Wait", description: "Pause the agent for a specified duration before continuing", type: NodeType.WAIT, category: "wait", icon: "" },
+  [NodeId.WAIT]: { name: "Wait", displayName: "Wait", description: "Pause the agent for a specified duration before continuing", type: NodeType.WAIT, category: "wait", icon: "default" },
 };
 
 export const DEFAULT_CODE = "export const code = (input) => {\n  return input;\n};";
@@ -124,10 +132,9 @@ export function routerNode(id: string, branches: { id: string; name: string; isD
       id: NodeId.ROUTER,
       name: name ?? "Router",
       displayName: "Router",
-      description: "Split your agent into multiple paths based on conditions",
+      description: "Route agent to different paths based on conditions",
       type: NodeType.ROUTER,
-      category: "flow",
-      icon: "https://cdn.activepieces.com/pieces/router.png",
+      icon: CANVAS_ICONS.router,
       version: 1,
       properties: [],
       parameters: {},
@@ -145,10 +152,9 @@ export function loopNode(id: string, items: string, loopType: string, name?: str
       id: NodeId.LOOP,
       name: name ?? "Loop",
       displayName: "Loop",
-      description: "Repeat a set of steps once for each item in a list",
+      description: "Repeat a set of steps for each item",
       type: NodeType.LOOP,
-      category: "flow",
-      icon: "https://cdn.activepieces.com/pieces/loop.png",
+      icon: CANVAS_ICONS.loop,
       version: 1,
       properties: [],
       parameters: {},

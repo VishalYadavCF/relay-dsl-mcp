@@ -91,6 +91,9 @@ export interface Workflow {
   dsl: WorkflowDsl;
 }
 
+// As persisted by the canvas for the main end node.
+export const END_ICON = "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==";
+
 export const branchHandle = (blockId: string, branchId: string) => `${blockId}-output-${branchId}`;
 
 export const parseBranchHandle = (handle: string | null | undefined): { blockId: string; branchId: string } | null => {
@@ -114,7 +117,7 @@ export function emptyDsl(displayName: string, description = ""): WorkflowDsl {
         id: "end",
         type: NodeType.END,
         position: { x: 250, y: 300 },
-        data: { id: NodeId.END, name: "End", displayName: "End", type: NodeType.END, version: 1, icon: "default", properties: [], parameters: {} },
+        data: { id: NodeId.END, name: "End", displayName: "End", description: "", type: NodeType.END, version: 1, icon: END_ICON, properties: [], parameters: {} },
       },
     ],
     edges: [{ id: `${EDGE_ID_PREFIX}start-end`, source: "start", target: "end" }],

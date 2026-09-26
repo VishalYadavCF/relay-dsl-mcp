@@ -32,16 +32,21 @@ export const PIECE_ACTIONS: CatalogEntry[] = [
     {
       type: "object",
       properties: {
-        receiver: ref("Recipient email address(es), comma separated"),
+        receiver: { type: "array", description: "Recipient email addresses, e.g. [\"ops@acme.com\"]; items may be ${...} references", acceptsReference: true },
+        cc: { type: "array", description: "CC addresses" },
+        bcc: { type: "array", description: "BCC addresses" },
         subject: ref("Email subject"),
         body: ref("Email body"),
         body_type: { type: "string", enum: ["plain_text", "html"], default: "plain_text" },
+        sender_name: ref("Sender display name"),
+        from: ref("Send-as address (must be allowed for the connection)"),
+        reply_to: { type: "array", description: "Reply-to addresses" },
         draft: { type: "boolean", default: false, description: "Save as draft instead of sending" },
       },
       required: ["receiver", "subject", "body"],
     },
     true,
-    { example: { receiver: "ops@example.com", subject: "Order ${node_1.output.data.order.order_id}", body: "Hello", body_type: "plain_text" } },
+    { example: { receiver: ["ops@example.com"], subject: "Order ${node_1.output.data.order.order_id}", body: "Hello", body_type: "plain_text" } },
   ),
   piece(
     { ...SLACK, actionName: "send_direct_message", actionDisplayName: "Send Message To A User" },
@@ -144,16 +149,16 @@ const eventTrigger = (
 const PAYMENT_GROUP = { icon: "credit-card", name: "payment", group_id: "group_payment_001", display_name: "Payment" };
 
 export const TRIGGERS: CatalogEntry[] = [
-  eventTrigger("event_payment_success_001", "Payment Success", "PAYMENT_SUCCESS_WEBHOOK", "Runs when a customer completes a payment", PAYMENT_GROUP),
-  eventTrigger("event_payment_failed_001", "Payment Failed", "PAYMENT_FAILED_WEBHOOK", "Runs when a payment fails", PAYMENT_GROUP),
-  eventTrigger("event_refund_status_001", "Refund Status", "REFUND_STATUS_WEBHOOK", "Runs when a refund status changes", { icon: "rotate-ccw", name: "refund", group_id: "group_refund_001", display_name: "Refund" }),
-  eventTrigger("event_abandoned_cart_001", "Abandoned Cart", "ABANDONED_CART_WEBHOOK", "Runs when a customer abandons checkout", {
+  eventTrigger("event_payment_success_001", "Payment Success", "PAYMENT_SUCCESS_WEBHOOK", "Runs when a customer completes a payment — send invoices, push to CRM, notify your team, or create calendar events", PAYMENT_GROUP),
+  eventTrigger("event_payment_failed_001", "Payment Failed", "PAYMENT_FAILED_WEBHOOK", "Runs when a payment fails — send Slack alerts, notify customers to retry, or generate failure reports", PAYMENT_GROUP),
+  eventTrigger("event_refund_status_001", "Refund Status", "REFUND_STATUS_WEBHOOK", "Runs when a refund status changes — confirm to the customer, update accounting, or flag high-value refunds", { icon: "rotate-ccw", name: "refund", group_id: "group_refund_001", display_name: "Refund" }),
+  eventTrigger("event_abandoned_cart_001", "Abandoned Cart", "ABANDONED_CART_WEBHOOK", "Runs when a customer abandons their checkout — send recovery messages, offer discounts, or trigger re-engagement workflows", {
     icon: "shopping-cart",
     name: "one_click_checkout",
     group_id: "group_one_click_checkout_001",
     display_name: "One Click Checkout",
   }),
-  eventTrigger("event_payment_form_order_001", "Payment Form Order Paid", "PAYMENT_FORM_ORDER_WEBHOOK", "Runs when a payment-form order is paid", PAYMENT_GROUP),
+  eventTrigger("event_payment_form_order_001", "Payment Form Order Paid", "PAYMENT_FORM_ORDER_WEBHOOK", "Runs when an order from a payment form is paid — send invoices, fulfil orders, or push customer data to your CRM", PAYMENT_GROUP),
   {
     id: "schedule-trigger",
     name: "Schedule",

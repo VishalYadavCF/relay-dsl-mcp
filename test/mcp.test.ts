@@ -69,7 +69,7 @@ describe("MCP over Streamable HTTP", () => {
     expect(saved.dsl.nodes.find((n) => n.id === "node_4")?.parentRouterId).toBe("node_2");
 
     const detail = await call("get_workflow", { workflowId: id, nodeIds: ["node_4"] });
-    expect(detail.body.nodes[0].config).toMatchObject({ receiver: "ops@x.com", connectionId: null });
+    expect(detail.body.nodes[0].config).toMatchObject({ receiver: ["ops@x.com"], connectionId: null });
   });
 
   it("baseline saves raw DSL without validation feedback", async () => {

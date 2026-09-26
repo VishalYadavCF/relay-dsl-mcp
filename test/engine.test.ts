@@ -36,7 +36,7 @@ describe("linear building", () => {
     expect(next(d, "node_3")).toEqual(["node_2"]);
     expect(next(d, "node_2")).toEqual(["end"]);
     const gmail = node(d, "node_2");
-    expect(gmail.executionInfo).toMatchObject({ actionName: "send_email", plugin: { id: "gmail" }, auth: { connectionId: "c1" }, config: { receiver: "a@b.c" } });
+    expect(gmail.executionInfo).toMatchObject({ actionName: "send_email", plugin: { id: "gmail" }, auth: { connectionId: "c1" }, config: { receiver: ["a@b.c"] } });
     expect(gmail.data.parameters?._meta).toMatchObject({ pieceName: "gmail", actionName: "send_email" });
     expect(node(d, "node_3").executionInfo?.config?.sourceCode?.code).toContain("export const code");
     expect(d.edges.every((e) => Object.keys(e).every((k) => ["id", "source", "target", "sourceHandle", "targetHandle"].includes(k)))).toBe(true);

@@ -57,6 +57,8 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
 
   if (node.executionInfo?.plugin) {
     if (!entry) throw new OpError("UNKNOWN_NODE_TYPE", `Piece action for ${node.id} is not in the catalog`, "list_node_types shows supported actions.");
+    // Array fields (e.g. gmail receiver) accept a single string, stored as a one-element array like the canvas.
+    config = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, entry.configSchema.properties[k]?.type === "array" && typeof v === "string" ? [v] : v]));
     const problems = checkConfig(entry.configSchema, config, { partial: true });
     if (problems.length) throw bad(problems[0].field, problems.map((p) => p.message).join("; "), entry.id);
     const { connectionId: rawConn, connection: rawConnection, ...fields } = config as Record<string, unknown>;

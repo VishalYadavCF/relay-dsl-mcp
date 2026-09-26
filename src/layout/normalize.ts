@@ -9,6 +9,8 @@ export const LAYOUT = {
   V: 200,
   BRANCH_HANDLE_OFFSET: 120,
   CONVERGENCE_OFFSET: 80,
+  /** Canvas places loop-body steps right of the loop so the return rail can run on its left. */
+  LOOP_BODY_OFFSET_X: 150,
 } as const;
 
 const STAMP_KEYS = ["parentRouterId", "parentBranchId", "parentBranchNodeType"] as const;
@@ -101,7 +103,8 @@ function layoutSeq(seq: Seq, cx: number, y: number, byId: Map<string, DslNode>, 
     }
     const widths = it.branches.map((b) => seqWidth(b.seq));
     const total = widths.reduce((s, w) => s + w, 0);
-    let left = cx - total / 2;
+    const isLoopBlock = it.blockType === "loop";
+    let left = (isLoopBlock ? cx + LAYOUT.LOOP_BODY_OFFSET_X : cx) - total / 2;
     const branchY = y + LAYOUT.V + LAYOUT.BRANCH_HANDLE_OFFSET;
     let bottom = y + LAYOUT.V;
     it.branches.forEach((b, i) => {
@@ -114,7 +117,7 @@ function layoutSeq(seq: Seq, cx: number, y: number, byId: Map<string, DslNode>, 
       }
       if (b.seq.items.length || b.seq.terminal === "branchEnd") bottom = Math.max(bottom, endY);
     });
-    const convY = bottom + LAYOUT.CONVERGENCE_OFFSET;
+    const convY = bottom + (isLoopBlock ? 0 : LAYOUT.CONVERGENCE_OFFSET);
     place(byId, it.convergenceId ?? undefined, cx, convY);
     y = convY + LAYOUT.V;
   }
