@@ -163,11 +163,11 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
     {
       description:
         `Apply an ordered list of workflow edits atomically: either all succeed and the workflow is saved, or nothing changes and errors are returned (with opIndex). ${GUIDE} ` +
-        `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}). Operations:\n${opList}`,
+        `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}); extra nodes it creates are "$name.<key>" as listed in the result's created map (e.g. "$r.merge" after add_router, "$l.loopEnd" after add_loop). Operations:\n${opList}`,
       inputSchema: {
         workflowId: z.string(),
         operations: z.array(FlatOperationSchema).min(1).describe("Ordered operations; each item sets `op` plus that operation's fields"),
-        dryRun: z.boolean().optional().describe("Validate without saving"),
+        dryRun: z.boolean().optional().describe("Only check the operations; NOTHING is saved. Omit it (or false) to actually apply and save."),
       },
     },
     async ({ workflowId, operations, dryRun }) => mutate(workflowId, operations as Operation[], dryRun),

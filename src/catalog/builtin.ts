@@ -19,6 +19,7 @@ export const BUILTINS: CatalogEntry[] = [
       required: ["code"],
     },
     example: { code: "export const code = (input) => { return { total: input.amount * 2 }; };", arguments: { amount: "${node_1.output.data.order.order_amount}" } },
+    outputs: "The returned object: ${<thisNodeId>.output.<key>} (e.g. ${node_2.output.total}). Inputs arrive as input.<argumentName>.",
   },
   {
     id: NodeId.PROMPT,
@@ -35,6 +36,7 @@ export const BUILTINS: CatalogEntry[] = [
       required: ["template"],
     },
     example: { template: "Summarise order {{orderId}}", variables: { orderId: "${node_1.output.data.order.order_id}" } },
+    outputs: "The rendered text: ${<thisNodeId>.output.prompt}",
   },
   {
     id: NodeId.SET_VARIABLE,
@@ -48,6 +50,7 @@ export const BUILTINS: CatalogEntry[] = [
       required: ["variables"],
     },
     example: { variables: { customerEmail: "${node_1.output.data.customer_details.customer_email}" } },
+    outputs: "Each variable, anywhere downstream: ${workflow.variables.<name>}",
   },
   {
     id: NodeId.WAIT,
@@ -88,6 +91,7 @@ export const BUILTINS: CatalogEntry[] = [
     summary: "Repeat the body steps once per item of a list",
     configSchema: { type: "object", properties: { items: { type: "string", acceptsReference: true } }, required: ["items"] },
     useOperation: "add_loop",
-    structuralNote: "Use add_loop (not insert_node). Creates the loop, its loop_end and the body edge. Inside the body use ${<loopId>.output.item} / ${<loopId>.output.index}. Loops cannot be nested.",
+    structuralNote: "Use add_loop (not insert_node). Creates the loop, its loop_end and the body edge. Loops cannot be nested.",
+    outputs: "Inside the body only: ${<loopId>.output.item} (current element) and ${<loopId>.output.index}",
   },
 ];

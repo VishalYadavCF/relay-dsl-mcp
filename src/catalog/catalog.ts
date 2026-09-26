@@ -48,6 +48,7 @@ export class Catalog {
       needsConnection: !!e.needsConnection,
       example: e.example,
       structuralNote: e.structuralNote,
+      outputs: e.outputs ?? (e.kind === "piece_action" ? "The action's result: ${<thisNodeId>.output.<path>}" : undefined),
       useOperation: e.useOperation,
       approximate: e.approximate,
     };

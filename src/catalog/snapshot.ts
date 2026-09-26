@@ -54,7 +54,10 @@ export const PIECE_ACTIONS: CatalogEntry[] = [
     "Ask a Slack user to approve or reject; branches on the decision",
     { type: "object", properties: { userId: ref("Slack user id of the approver"), text: ref("Approval request text") }, required: ["userId", "text"] },
     true,
-    { structuralNote: "Also adds an 'Approval Router' (Approved / Rejected branches on ${<this>.output.response.body.decision}) and its merge directly after this node." },
+    {
+      structuralNote: "Also adds an 'Approval Router' (Approved / Rejected branches on ${<this>.output.response.body.decision}) and its merge directly after this node. Put the follow-up steps inside its branch-approved / branch-rejected.",
+      outputs: "${<thisNodeId>.output.response.body.decision} is APPROVED or REJECTED; ${<thisNodeId>.output.response.body.decidedBy}",
+    },
   ),
   piece(
     { ...CFP, actionName: "create-payment-link", actionDisplayName: "Create Payment Link" },
@@ -129,6 +132,7 @@ const eventTrigger = (
       conditionLogic: { type: "array", description: "Logical operators between conditions, e.g. ['and']" },
     },
   },
+  outputs: "The event payload: ${<triggerNodeId>.output.data.<path>} (e.g. ${node_1.output.data.order.order_id})",
   trigger: {
     eventData: { status: "active", category: "cat_event_based", event_id: eventId, event_type: eventType, description, display_name: displayName },
     triggerGroup: group,

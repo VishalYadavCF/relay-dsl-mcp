@@ -42,7 +42,7 @@ const GOLD: Record<string, Operation[]> = {
     { op: "set_trigger", nodeType: "event_payment_failed_001" },
     { op: "insert_node", nodeType: "set-variable-node", anchor: { after: "node_1" }, config: { variables: { customerEmail: q("${node_1.output.data.customer_details.customer_email}") } } },
     { op: "insert_node", nodeType: "prompt-generator-node", anchor: { after: "node_2" }, config: { template: "Write a friendly payment retry reminder for {{email}}", variables: { email: q("${workflow.variables.customerEmail}") } } },
-    { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_3" }, config: { receiver: q("${workflow.variables.customerEmail}"), subject: "Payment failed", body: q("${node_3.output.text}") } },
+    { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_3" }, config: { receiver: q("${workflow.variables.customerEmail}"), subject: "Payment failed", body: q("${node_3.output.prompt}") } },
   ],
   "e1-insert-in-branch": [{ op: "insert_node", nodeType: "wait-node", anchor: { before: "node_4" }, config: { durationValue: "10", durationUnit: "minutes" } }],
   "e2-delete-router": [{ op: "delete_node", nodeId: "node_2" }],

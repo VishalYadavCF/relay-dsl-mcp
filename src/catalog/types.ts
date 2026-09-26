@@ -41,6 +41,8 @@ export interface CatalogEntry {
   needsConnection?: boolean;
   example?: Record<string, unknown>;
   structuralNote?: string;
+  /** How downstream steps reference this node's output. */
+  outputs?: string;
   /** Only for approximations of shapes not yet confirmed against the live API. */
   approximate?: boolean;
   piece?: PieceBuild;

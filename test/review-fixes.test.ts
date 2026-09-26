@@ -118,3 +118,10 @@ describe("codex review fixes", () => {
     expect(b1.checks.every((c) => runCheck(identity, c))).toBe(false);
   });
 });
+
+describe("batch aliases for secondary ids", () => {
+  it("resolves $alias.key (e.g. $r.merge) in anchors", () => {
+    const d = ok(emptyDsl("t"), [T, { op: "add_router", anchor: { after: "node_1" }, as: "r" }, { op: "insert_node", nodeType: "wait-node", anchor: { after: "$r.merge" } }]);
+    expect(d.edges.some((e) => e.source === "node_3" && e.target === "node_4")).toBe(true);
+  });
+});

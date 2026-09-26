@@ -11,13 +11,17 @@ export type ApplyResult =
   | { ok: true; dsl: WorkflowDsl; created: Created; warnings: Issue[] }
   | { ok: false; errors: ToolError[] };
 
-/** Replace "$alias" / "${$alias." tokens with ids created earlier in the batch. */
+/** Replace "$alias" / "$alias.key" / "${$alias." / "${$alias.key." tokens with ids created earlier in the batch. */
 function substitute<T>(v: T, aliases: Map<string, string>): T {
   if (!aliases.size) return v;
   if (typeof v === "string") {
-    const exact = v.match(/^\$([A-Za-z_][A-Za-z0-9_]*)$/);
+    const exact = v.match(/^\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)$/);
     if (exact && aliases.has(exact[1])) return aliases.get(exact[1]) as T;
-    return v.replace(/\$\{\$([A-Za-z_][A-Za-z0-9_]*)\./g, (m, a) => (aliases.has(a) ? `\${${aliases.get(a)}.` : m)) as T;
+    return v.replace(/\$\{\$([A-Za-z_][A-Za-z0-9_]*)(\.[A-Za-z_][A-Za-z0-9_]*)?\./g, (m, a, key) => {
+      if (key && aliases.has(a + key)) return `\${${aliases.get(a + key)}.`;
+      if (aliases.has(a)) return `\${${aliases.get(a)}${key ?? ""}.`;
+      return m;
+    }) as T;
   }
   if (Array.isArray(v)) return v.map((x) => substitute(x, aliases)) as T;
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, substitute(x, aliases)])) as T;
@@ -38,7 +42,10 @@ export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Cat
     try {
       const out = ed.apply(op);
       const primary = Object.values(out)[0];
-      if (op.as && primary) aliases.set(op.as, primary);
+      if (op.as && primary) {
+        aliases.set(op.as, primary);
+        for (const [k, id] of Object.entries(out).slice(1)) aliases.set(`${op.as}.${k}`, id);
+      }
       for (const [k, id] of Object.entries(out)) created[op.as ? (k === Object.keys(out)[0] ? `$${op.as}` : `$${op.as}.${k}`) : ops.length > 1 ? `${i}.${k}` : k] = id;
     } catch (err) {
       if (err instanceof OpError) return { ok: false, errors: [err.toJSON(ops.length > 1 ? i : undefined)] };

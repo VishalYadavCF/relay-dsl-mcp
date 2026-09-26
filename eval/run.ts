@@ -38,6 +38,8 @@ const catalog = Catalog.default();
 const store = storeFromEnv();
 const tasks = TASKS.filter((t) => !onlyTasks || onlyTasks.includes(t.id));
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+// Workflow names are unique per merchant in WFCD, so every eval run gets its own tag.
+const runTag = Date.now().toString(36);
 const outDir = `eval/out/${stamp}`;
 mkdirSync(outDir, { recursive: true });
 mkdirSync(".data", { recursive: true });
@@ -83,7 +85,7 @@ for (const arm of arms) {
     for (let trial = 1; trial <= trials; trial++) {
       const fx = applyOperations(emptyDsl(task.id), task.fixture, catalog);
       if (!fx.ok) throw new Error(`fixture ${task.id}: ${JSON.stringify(fx.errors)}`);
-      const wf = await store.create(`eval_${arm}_${task.id}_t${trial}`, `relay-dsl eval ${stamp}`, fx.dsl);
+      const wf = await store.create(`eval_${arm}_${task.id}_t${trial}_${runTag}`, `relay-dsl eval ${stamp}`, fx.dsl);
       const spec = {
         framework: "deep-agents",
         model: { ref: MODEL },
