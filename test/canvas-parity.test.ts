@@ -55,3 +55,13 @@ describe("canvas parity (workflow 28001)", () => {
     expect(body.position.x - loop.position.x).toBe(150);
   });
 });
+
+describe("entry node must be nodes[0] (canvas IconNode treats index 0 as start)", () => {
+  it("set_trigger puts the trigger first and the validator rejects any other order", () => {
+    const r = applyOperations(emptyDsl("t"), [{ op: "set_trigger", nodeType: "event_payment_success_001" }, { op: "insert_node", nodeType: "wait-node", anchor: { before: "end" } }], catalog);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.dsl.nodes[0].type).toBe("trigger");
+    const endFirst = { ...r.dsl, nodes: [r.dsl.nodes.find((n) => n.id === "end")!, ...r.dsl.nodes.filter((n) => n.id !== "end")] };
+    expect(validate(endFirst, catalog).errors.map((e) => e.code)).toContain("ENTRY_NOT_FIRST");
+  });
+});

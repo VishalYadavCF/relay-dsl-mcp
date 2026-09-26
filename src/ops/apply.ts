@@ -201,7 +201,8 @@ export class Editor {
     } else if (start) {
       triggerId = this.newNodeId();
       const t = triggerNode(triggerId, e);
-      this.dsl.nodes.push(t);
+      // The canvas renders nodes[0] as the start (no target handle), so the trigger must lead.
+      this.dsl.nodes.unshift(t);
       for (const edge of this.dsl.edges) if (edge.source === start.id) edge.source = triggerId;
       this.removeNodes(new Set([start.id]));
     } else throw new OpError("INVALID_STRUCTURE", "Workflow has neither a start node nor a trigger", "The workflow must be recreated.");

@@ -52,6 +52,13 @@ export function normalize(dsl: WorkflowDsl): { dsl: WorkflowDsl; issues: StructI
     }
   }
 
+  // Canvas IconNode treats nodes[0] as the start node and omits its target handle
+  // (IconNode/index.tsx: isStart = type === START || nodeIndex === 0), so the entry must be first.
+  if (parsed.entryId) {
+    const i = out.nodes.findIndex((n) => n.id === parsed.entryId);
+    if (i > 0) out.nodes.unshift(...out.nodes.splice(i, 1));
+  }
+
   layoutSeq(parsed.root, LAYOUT.CENTER_X, LAYOUT.START_Y, byId, true);
 
   for (const n of out.nodes) {

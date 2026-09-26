@@ -71,6 +71,14 @@ export function validate(dsl: WorkflowDsl, catalog: Catalog = Catalog.default())
 
   const parsed = parse(dsl);
   for (const i of parsed.issues) errors.push({ code: i.code, message: i.message, nodeId: i.nodeId });
+  if (parsed.entryId && dsl.nodes[0]?.id !== parsed.entryId) {
+    errors.push({
+      code: "ENTRY_NOT_FIRST",
+      message: `nodes[0] is '${dsl.nodes[0]?.id}', but the entry node '${parsed.entryId}' must be first: the canvas renders nodes[0] as the start node without an input handle, so edges into it (e.g. into 'end') disappear`,
+      nodeId: dsl.nodes[0]?.id,
+      hint: "Put the trigger (or 'start') first in the nodes array.",
+    });
+  }
   if (!dsl.nodes.some(isTrigger)) warnings.push({ code: "NO_TRIGGER", message: "No trigger yet — the 'start' placeholder is still in place", hint: "Call set_trigger." });
   const g = new Graph(dsl);
 

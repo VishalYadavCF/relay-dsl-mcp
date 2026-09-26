@@ -76,7 +76,8 @@ export class ApiStore implements WorkflowStore {
     if (typeof current?.versionNumber === "number") this.versions.set(wf.id, current.versionNumber);
     const res = await this.put(wf.id, wf.dsl);
     const wanted = withPrefix(wf.displayName);
-    if (current?.displayName && (current.displayName !== wanted || (current.description ?? "") !== (wf.description ?? ""))) {
+    // WFCD rejects re-submitting the workflow's own name as a duplicate, so only rename on a real change.
+    if (current?.displayName && current.displayName !== wanted) {
       await this.call("POST", `/${encodeURIComponent(wf.id)}/name`, { displayName: wanted, description: wf.description ?? "" });
     }
     return { versionNumber: res?.versionNumber, status: res?.status, validationErrors: res?.validationErrors ?? [] };
