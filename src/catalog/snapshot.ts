@@ -1,0 +1,172 @@
+import { CatalogEntry, ConfigSchema, PieceBuild } from "./types.js";
+
+// Seeded from commonwebapp origin/master@77c234aa2 src/templates/*.json (real saved workflows).
+// Re-record from the live catalog API with `npm run catalog:record` once the QA backend is reachable.
+
+const ref = (description: string) => ({ type: "string" as const, description, acceptsReference: true });
+
+function piece(p: PieceBuild, summary: string, configSchema: ConfigSchema, needsConnection: boolean, extra: Partial<CatalogEntry> = {}): CatalogEntry {
+  return {
+    id: `${p.pieceName}.${p.actionName}`,
+    name: `${p.pieceDisplayName}: ${p.actionDisplayName}`,
+    kind: "piece_action",
+    category: "action-in-app",
+    summary,
+    configSchema,
+    needsConnection,
+    piece: p,
+    ...extra,
+  };
+}
+
+const SLACK = { pieceName: "slack", pieceDisplayName: "Slack", pieceVersion: "0.15.0", pieceLogoUrl: "https://cashfreelogo.cashfree.com/relay/slack.svg" };
+const GMAIL = { pieceName: "gmail", pieceDisplayName: "Gmail", pieceVersion: "0.11.4", pieceLogoUrl: "https://cashfreelogo.cashfree.com/relay/gmail.svg" };
+const CFP = { pieceName: "cashfree-payments", pieceDisplayName: "Cashfree Payments", pieceVersion: "0.1.4", pieceLogoUrl: "https://cdn.activepieces.com/pieces/cashfree-payments.png" };
+const HTTP = { pieceName: "http", pieceDisplayName: "HTTP", pieceVersion: "0.11.6", pieceLogoUrl: "https://cashfreelogo.cashfree.com/relay/http.svg" };
+const BOLNA = { pieceName: "bolna", pieceDisplayName: "Bolna AI", pieceVersion: "0.1.4", pieceLogoUrl: "https://cdn.activepieces.com/pieces/bolna.png" };
+
+export const PIECE_ACTIONS: CatalogEntry[] = [
+  piece(
+    { ...GMAIL, actionName: "send_email", actionDisplayName: "Send Email" },
+    "Send an email from a connected Gmail account",
+    {
+      type: "object",
+      properties: {
+        receiver: ref("Recipient email address(es), comma separated"),
+        subject: ref("Email subject"),
+        body: ref("Email body"),
+        body_type: { type: "string", enum: ["plain_text", "html"], default: "plain_text" },
+        draft: { type: "boolean", default: false, description: "Save as draft instead of sending" },
+      },
+      required: ["receiver", "subject", "body"],
+    },
+    true,
+    { example: { receiver: "ops@example.com", subject: "Order ${node_1.output.data.order.order_id}", body: "Hello", body_type: "plain_text" } },
+  ),
+  piece(
+    { ...SLACK, actionName: "send_direct_message", actionDisplayName: "Send Message To A User" },
+    "Send a Slack direct message to a user",
+    { type: "object", properties: { userId: ref("Slack user id"), text: ref("Message text") }, required: ["userId", "text"] },
+    true,
+  ),
+  piece(
+    { ...SLACK, actionName: "request_approval_direct_message", actionDisplayName: "Request Approval from A User" },
+    "Ask a Slack user to approve or reject; branches on the decision",
+    { type: "object", properties: { userId: ref("Slack user id of the approver"), text: ref("Approval request text") }, required: ["userId", "text"] },
+    true,
+    { structuralNote: "Also adds an 'Approval Router' (Approved / Rejected branches on ${<this>.output.response.body.decision}) and its merge directly after this node." },
+  ),
+  piece(
+    { ...CFP, actionName: "create-payment-link", actionDisplayName: "Create Payment Link" },
+    "Create a Cashfree payment link for a customer",
+    {
+      type: "object",
+      properties: {
+        environment: { type: "string", enum: ["sandbox", "production"] },
+        linkAmount: ref("Amount"),
+        linkCurrency: { type: "string", default: "INR" },
+        linkPurpose: ref("Purpose shown to the customer"),
+        customerName: ref("Customer name"),
+        customerEmail: ref("Customer email"),
+        customerPhone: ref("Customer phone"),
+        linkNotes: { type: "any" },
+        sendSms: { type: "boolean" },
+        sendEmail: { type: "boolean" },
+        upiIntent: { type: "boolean" },
+      },
+      required: ["linkAmount", "linkPurpose", "customerPhone"],
+    },
+    true,
+  ),
+  piece(
+    { ...CFP, actionName: "create-offer", actionDisplayName: "Create Offer" },
+    "Create a Cashfree offer",
+    { type: "object", properties: {}, additionalProperties: true },
+    true,
+  ),
+  piece(
+    { ...HTTP, actionName: "send_request", actionDisplayName: "Send HTTP request" },
+    "Call any HTTP API",
+    {
+      type: "object",
+      properties: {
+        method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        url: ref("Request URL"),
+        headers: { type: "object" },
+        queryParams: { type: "object" },
+        body_type: { type: "string", enum: ["none", "json", "form_data", "raw"] },
+        body: { type: "any" },
+        authType: { type: "string", default: "NONE" },
+      },
+      required: ["method", "url"],
+    },
+    false,
+  ),
+  piece(
+    { ...BOLNA, actionName: "makePhoneCall", actionDisplayName: "Make Phone Call" },
+    "Place an AI voice call with Bolna",
+    { type: "object", properties: {}, additionalProperties: true },
+    true,
+  ),
+];
+
+const eventTrigger = (
+  eventId: string,
+  displayName: string,
+  eventType: string,
+  description: string,
+  group: { icon: string; name: string; group_id: string; display_name: string },
+): CatalogEntry => ({
+  id: eventId,
+  name: displayName,
+  kind: "trigger",
+  category: "cat_event_based",
+  summary: description,
+  configSchema: {
+    type: "object",
+    properties: {
+      conditions: { type: "array", description: "Optional filters: [{ field: 'data.refund.refund_amount', operator: '=', value: '2000' }]" },
+      conditionLogic: { type: "array", description: "Logical operators between conditions, e.g. ['and']" },
+    },
+  },
+  trigger: {
+    eventData: { status: "active", category: "cat_event_based", event_id: eventId, event_type: eventType, description, display_name: displayName },
+    triggerGroup: group,
+    category: "cat_event_based",
+    description,
+  },
+});
+
+const PAYMENT_GROUP = { icon: "credit-card", name: "payment", group_id: "group_payment_001", display_name: "Payment" };
+
+export const TRIGGERS: CatalogEntry[] = [
+  eventTrigger("event_payment_success_001", "Payment Success", "PAYMENT_SUCCESS_WEBHOOK", "Runs when a customer completes a payment", PAYMENT_GROUP),
+  eventTrigger("event_payment_failed_001", "Payment Failed", "PAYMENT_FAILED_WEBHOOK", "Runs when a payment fails", PAYMENT_GROUP),
+  eventTrigger("event_refund_status_001", "Refund Status", "REFUND_STATUS_WEBHOOK", "Runs when a refund status changes", { icon: "rotate-ccw", name: "refund", group_id: "group_refund_001", display_name: "Refund" }),
+  eventTrigger("event_abandoned_cart_001", "Abandoned Cart", "ABANDONED_CART_WEBHOOK", "Runs when a customer abandons checkout", {
+    icon: "shopping-cart",
+    name: "one_click_checkout",
+    group_id: "group_one_click_checkout_001",
+    display_name: "One Click Checkout",
+  }),
+  eventTrigger("event_payment_form_order_001", "Payment Form Order Paid", "PAYMENT_FORM_ORDER_WEBHOOK", "Runs when a payment-form order is paid", PAYMENT_GROUP),
+  {
+    id: "schedule-trigger",
+    name: "Schedule",
+    kind: "trigger",
+    category: "cat_scheduled",
+    summary: "Runs on a cron schedule; a Data Fetcher step is added automatically",
+    configSchema: {
+      type: "object",
+      properties: { cronExpression: { type: "string", description: "Cron expression, e.g. '0 9 * * *'" } },
+      required: ["cronExpression"],
+    },
+    structuralNote: "Adds a Data Fetcher node directly after the trigger; switching to another trigger removes it.",
+    approximate: true,
+    trigger: {
+      eventData: { status: "active", category: "cat_scheduled", event_id: "schedule-trigger", event_type: "SCHEDULED", display_name: "Schedule", description: "Runs on a schedule" },
+      category: "cat_scheduled",
+      description: "Runs on a schedule",
+    },
+  },
+];

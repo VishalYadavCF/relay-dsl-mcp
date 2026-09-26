@@ -1,0 +1,196 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { Catalog } from "../catalog/catalog.js";
+import { Workflow } from "../dsl/types.js";
+import { applyOperations, withVersionBump } from "../engine.js";
+import { OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
+import { StoreError, WorkflowStore } from "../store/index.js";
+import { validate } from "../validate/validate.js";
+import { nodeDetails, renderTree } from "../view/tree.js";
+
+const GUIDE =
+  "Relay workflows are a vertical flow: trigger → steps → end, with router blocks (branches that re-join at a merge) and loop blocks (a body that ends at a loop_end). " +
+  "You never write edges, ids of new nodes, positions or branch wiring — the server does that deterministically. " +
+  "Address places with anchors: { after: nodeId } | { before: nodeId } | { inBlock: { blockId, branchId? }, at: 'start'|'end' }. " +
+  "Reference data with ${<nodeId>.output.<path>}, ${workflow.variables.<name>}, or inside a loop body ${<loopId>.output.item}. " +
+  "Call get_workflow first; use list_node_types / get_node_type to pick node types and config fields.";
+
+type Json = Record<string, unknown>;
+const text = (payload: Json, isError = false) => ({ content: [{ type: "text" as const, text: JSON.stringify(payload, null, 1) }], ...(isError && { isError: true }) });
+
+async function load(store: WorkflowStore, id: string) {
+  try {
+    return await store.get(id);
+  } catch (e) {
+    throw e instanceof StoreError ? e : new StoreError(String((e as Error)?.message ?? e));
+  }
+}
+
+function storeFail(e: unknown) {
+  return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error)?.message ?? e), hint: "Check the workflowId; if it persists the backend is unavailable." }] }, true);
+}
+
+export function registerTools(server: McpServer, store: WorkflowStore, catalog: Catalog) {
+  const view = (wf: Workflow) => renderTree(wf, validate(wf.dsl, catalog));
+
+  async function mutate(workflowId: string, ops: Operation[], dryRun = false) {
+    let wf: Workflow;
+    try {
+      wf = await load(store, workflowId);
+    } catch (e) {
+      return storeFail(e);
+    }
+    const r = applyOperations(wf.dsl, ops, catalog);
+    if (!r.ok) return text({ ok: false, errors: r.errors, note: "Nothing was saved." }, true);
+    const next = withVersionBump(wf, r.dsl);
+    if (!dryRun) {
+      try {
+        await store.save(next);
+      } catch (e) {
+        return storeFail(e);
+      }
+    }
+    return text({ ok: true, ...(dryRun && { dryRun: true, note: "Validated only; nothing was saved." }), created: r.created, warnings: r.warnings.map((w) => `${w.code}${w.nodeId ? ` (${w.nodeId})` : ""}: ${w.message}`), view: view(next) });
+  }
+
+  // ── shared read tools ───────────────────────────────────────────────────────
+  server.registerTool(
+    "list_node_types",
+    {
+      description: "List available node types (lightweight: id, name, kind, category, summary). Use get_node_type for config schemas.",
+      inputSchema: {
+        kind: z.enum(["trigger", "piece_action", "builtin"]).optional(),
+        category: z.string().optional(),
+        query: z.string().optional().describe("Case-insensitive text filter"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ kind, category, query }) => text({ nodeTypes: catalog.list({ kind, category, query }) }),
+  );
+
+  server.registerTool(
+    "get_node_type",
+    {
+      description: "Full details for up to 5 node types: config schema, which fields accept ${...} references, whether a connectionId is needed, an example config and structural side effects.",
+      inputSchema: { ids: z.array(z.string()).min(1).max(5) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ ids }) => text({ nodeTypes: ids.map((id) => catalog.detail(id) ?? { id, error: "UNKNOWN_NODE_TYPE" }) }),
+  );
+
+  server.registerTool(
+    "get_workflow",
+    {
+      description: `Compact tree view of a workflow (ids, kinds, names, branches, loops, ✓/✗ config status). Pass nodeIds for their full config. ${GUIDE}`,
+      inputSchema: { workflowId: z.string(), nodeIds: z.array(z.string()).optional() },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workflowId, nodeIds }) => {
+      try {
+        const wf = await load(store, workflowId);
+        return text({ view: view(wf), ...(nodeIds?.length && { nodes: nodeDetails(wf, nodeIds) }) });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "validate_workflow",
+    {
+      description: "Validate a workflow: structural errors (block saving) and warnings (incomplete configuration).",
+      inputSchema: { workflowId: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ workflowId }) => {
+      try {
+        const wf = await load(store, workflowId);
+        const v = validate(wf.dsl, catalog);
+        return text({ valid: !v.errors.length, errors: v.errors, warnings: v.warnings });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_workflow",
+    {
+      description: "Create a new, empty workflow (start → end) and return its id.",
+      inputSchema: { name: z.string(), description: z.string().optional() },
+    },
+    async ({ name, description }) => {
+      try {
+        const wf = await store.create(name, description);
+        return text({ ok: true, workflowId: wf.id, displayName: wf.displayName, view: view(wf) });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+
+  // ── arm A: one atomic batch ─────────────────────────────────────────────────
+  const opList = OP_NAMES.map((n) => `- ${n}: ${OP_DESCRIPTIONS[n]}`).join("\n");
+  server.registerTool(
+    "apply_operations",
+    {
+      description:
+        `Apply an ordered list of workflow edits atomically: either all succeed and the workflow is saved, or nothing changes and errors are returned (with opIndex). ${GUIDE} ` +
+        `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}). Operations:\n${opList}`,
+      inputSchema: {
+        workflowId: z.string(),
+        operations: z.array(OperationSchema).min(1),
+        dryRun: z.boolean().optional().describe("Validate without saving"),
+      },
+    },
+    async ({ workflowId, operations, dryRun }) => mutate(workflowId, operations as Operation[], dryRun),
+  );
+
+  // ── arm B: one tool per operation ───────────────────────────────────────────
+  for (const name of OP_NAMES) {
+    server.registerTool(
+      name,
+      {
+        description: `${OP_DESCRIPTIONS[name]} Saves immediately and returns the updated workflow view plus created ids. ${GUIDE}`,
+        inputSchema: { workflowId: z.string(), ...OpShapes[name] },
+      },
+      async (args: Json) => {
+        const { workflowId, ...rest } = args as { workflowId: string } & Json;
+        const parsed = OperationSchema.safeParse({ op: name, ...rest });
+        if (!parsed.success) return text({ ok: false, errors: [{ code: "INVALID_ARGS", message: parsed.error.message, hint: "Check the tool's input schema." }] }, true);
+        return mutate(workflowId, [parsed.data]);
+      },
+    );
+  }
+
+  // ── baseline: today's raw PUT ───────────────────────────────────────────────
+  server.registerTool(
+    "put_workflow_dsl",
+    {
+      description:
+        "Replace the workflow's full workflowUiDsl ({ version, metadata, nodes, edges }) with the given object. The DSL is saved exactly as provided. Use get_workflow with nodeIds to inspect existing nodes.",
+      inputSchema: {
+        workflowId: z.string(),
+        workflowUiDsl: z
+          .object({ nodes: z.array(z.object({ id: z.string() }).catchall(z.any())), edges: z.array(z.object({ id: z.string(), source: z.string(), target: z.string() }).catchall(z.any())) })
+          .catchall(z.any()),
+      },
+    },
+    async ({ workflowId, workflowUiDsl }) => {
+      try {
+        const res = await store.saveRaw(workflowId, workflowUiDsl as any);
+        return text({ ok: true, response: res ?? null });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+}
+
+export const ARM_TOOLS: Record<"A" | "B" | "baseline", string[]> = {
+  A: ["get_workflow", "list_node_types", "get_node_type", "validate_workflow", "apply_operations"],
+  B: ["get_workflow", "list_node_types", "get_node_type", "validate_workflow", ...OP_NAMES],
+  baseline: ["get_workflow", "list_node_types", "get_node_type", "put_workflow_dsl"],
+};
+
+export type { OpName };

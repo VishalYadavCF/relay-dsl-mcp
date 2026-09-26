@@ -1,0 +1,65 @@
+import { Catalog } from "./catalog/catalog.js";
+import { Workflow, WorkflowDsl } from "./dsl/types.js";
+import { normalize } from "./layout/normalize.js";
+import { Created, Editor } from "./ops/apply.js";
+import { OpError, ToolError } from "./ops/errors.js";
+import { Operation } from "./ops/schemas.js";
+import { Issue, validate } from "./validate/validate.js";
+
+export type ApplyResult =
+  | { ok: true; dsl: WorkflowDsl; created: Created; warnings: Issue[] }
+  | { ok: false; errors: ToolError[] };
+
+/** Replace "$alias" / "${$alias." tokens with ids created earlier in the batch. */
+function substitute<T>(v: T, aliases: Map<string, string>): T {
+  if (!aliases.size) return v;
+  if (typeof v === "string") {
+    const exact = v.match(/^\$([A-Za-z_][A-Za-z0-9_]*)$/);
+    if (exact && aliases.has(exact[1])) return aliases.get(exact[1]) as T;
+    return v.replace(/\$\{\$([A-Za-z_][A-Za-z0-9_]*)\./g, (m, a) => (aliases.has(a) ? `\${${aliases.get(a)}.` : m)) as T;
+  }
+  if (Array.isArray(v)) return v.map((x) => substitute(x, aliases)) as T;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, substitute(x, aliases)])) as T;
+  return v;
+}
+
+export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Catalog): ApplyResult {
+  const ed = new Editor(dsl, catalog);
+  const aliases = new Map<string, string>();
+  const created: Created = {};
+  for (let i = 0; i < ops.length; i++) {
+    const op = substitute(ops[i], aliases);
+    try {
+      const out = ed.apply(op);
+      const primary = Object.values(out)[0];
+      if (op.as && primary) aliases.set(op.as, primary);
+      for (const [k, id] of Object.entries(out)) created[op.as ? (k === Object.keys(out)[0] ? `$${op.as}` : `$${op.as}.${k}`) : ops.length > 1 ? `${i}.${k}` : k] = id;
+    } catch (err) {
+      if (err instanceof OpError) return { ok: false, errors: [err.toJSON(ops.length > 1 ? i : undefined)] };
+      return { ok: false, errors: [{ ...(ops.length > 1 && { opIndex: i }), code: "INTERNAL", message: String((err as Error)?.message ?? err), hint: "This is an engine bug; try a different operation." }] };
+    }
+  }
+  const norm = normalize(ed.dsl);
+  if (norm.issues.length) {
+    return { ok: false, errors: norm.issues.map((i) => ({ code: "INVALID_STRUCTURE", message: `${i.code}: ${i.message}`, hint: "The operations produce an invalid structure.", ...(i.nodeId && { nodeId: i.nodeId }) })) };
+  }
+  const v = validate(norm.dsl, catalog);
+  if (v.errors.length) return { ok: false, errors: v.errors.map((e) => ({ code: e.code, message: e.message, hint: e.hint ?? "Fix the reported node and retry.", ...(e.nodeId && { nodeId: e.nodeId }) })) };
+  return { ok: true, dsl: norm.dsl, created, warnings: v.warnings };
+}
+
+export function withVersionBump(wf: Workflow, dsl: WorkflowDsl): Workflow {
+  const displayName = (dsl.metadata?.displayName as string | undefined) ?? wf.displayName;
+  const description = (dsl.metadata?.description as string | undefined) ?? wf.description;
+  return {
+    ...wf,
+    displayName,
+    description,
+    dsl: {
+      ...dsl,
+      version: (wf.dsl.version ?? 0) + 1,
+      metadata: { ...(dsl.metadata ?? {}), displayName, description: description ?? "" },
+      ...(wf.dsl.chatSessionRoomId && { chatSessionRoomId: wf.dsl.chatSessionRoomId }),
+    },
+  };
+}

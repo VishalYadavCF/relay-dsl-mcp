@@ -1,0 +1,336 @@
+{
+    "edges": [
+        {
+            "id": "edge-1",
+            "source": "node_1",
+            "target": "node_7"
+        },
+        {
+            "id": "edge-9",
+            "source": "node_7",
+            "target": "node_8"
+        },
+        {
+            "id": "edge-12",
+            "source": "node_9",
+            "target": "end"
+        },
+        {
+            "id": "edge-10",
+            "source": "node_8",
+            "target": "node_10",
+            "sourceHandle": "node_8-output-branch-approved"
+        },
+        {
+            "id": "edge-13",
+            "source": "node_10",
+            "target": "node_9"
+        },
+        {
+            "id": "edge-11",
+            "source": "node_8",
+            "target": "node_11",
+            "sourceHandle": "node_8-output-branch-rejected"
+        },
+        {
+            "id": "edge-14",
+            "source": "node_11",
+            "target": "node_9"
+        }
+    ],
+    "nodes": [
+        {
+            "id": "node_1",
+            "data": {
+                "id": "event_refund_status_001",
+                "icon": "default",
+                "name": "Refund Status",
+                "type": "trigger",
+                "inputs": [],
+                "outputs": [],
+                "version": 1,
+                "category": "cat_event_based",
+                "parameters": {
+                    "eventData": {
+                        "status": "active",
+                        "category": "cat_event_based",
+                        "event_id": "event_refund_status_001",
+                        "event_type": "REFUND_STATUS_WEBHOOK",
+                        "description": "Runs when a refund status changes — confirm to the customer, update accounting, or flag high-value refunds",
+                        "display_name": "Refund Status"
+                    },
+                    "conditions": [
+                        {
+                            "field": "data.refund.refund_amount",
+                            "value": "2000",
+                            "operator": "="
+                        }
+                    ],
+                    "triggerGroup": {
+                        "icon": "rotate-ccw",
+                        "name": "refund",
+                        "group_id": "group_refund_001",
+                        "display_name": "Refund"
+                    },
+                    "conditionLogic": []
+                },
+                "properties": [],
+                "description": "Runs when a refund status changes — confirm to the customer, update accounting, or flag high-value refunds",
+                "displayName": "Refund Status"
+            },
+            "type": "trigger",
+            "position": {
+                "x": 250,
+                "y": 24
+            }
+        },
+        {
+            "id": "end",
+            "data": {
+                "id": "end",
+                "icon": "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==",
+                "name": "End",
+                "type": "end",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "",
+                "displayName": "End"
+            },
+            "type": "end",
+            "position": {
+                "x": 250,
+                "y": 1220
+            }
+        },
+        {
+            "id": "node_7",
+            "data": {
+                "id": "slack-request_approval_direct_message",
+                "icon": "https://cashfreelogo.cashfree.com/relay/slack.svg",
+                "name": "Slack",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "text": "Dear user, \nA customer has asked for refund.\nThe refund amount is : ${node_1.output.data.refund.refund_amount}",
+                    "_meta": {
+                        "pieceName": "slack",
+                        "actionName": "request_approval_direct_message",
+                        "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/slack.svg",
+                        "pieceVersion": "0.15.0",
+                        "pieceDisplayName": "Slack",
+                        "actionDisplayName": "Request Approval from A User"
+                    },
+                    "userId": null
+                },
+                "properties": [],
+                "description": "Request Approval from A User",
+                "displayName": "Slack"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 250,
+                "y": 300
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {
+                    "text": "Dear user, \nA customer has asked for refund.\nThe refund amount is : ${node_1.output.data.refund.refund_amount}",
+                    "userId": null
+                },
+                "plugin": {
+                    "id": "slack",
+                    "name": "Slack",
+                    "version": "0.15.0"
+                },
+                "actionName": "request_approval_direct_message"
+            }
+        },
+        {
+            "id": "node_8",
+            "data": {
+                "id": "router",
+                "icon": "",
+                "name": "Approval Router",
+                "type": "router",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "Routes based on approval outcome",
+                "displayName": "Router"
+            },
+            "type": "router",
+            "position": {
+                "x": 250,
+                "y": 500
+            },
+            "executionInfo": {
+                "branches": [
+                    {
+                        "id": "branch-approved",
+                        "name": "Approved"
+                    },
+                    {
+                        "id": "branch-rejected",
+                        "name": "Rejected",
+                        "isDefault": true
+                    }
+                ],
+                "conditions": {
+                    "branch-approved": {
+                        "groups": [
+                            {
+                                "id": "group-branch-approved",
+                                "conditions": [
+                                    {
+                                        "id": "cond-branch-approved",
+                                        "field": "${node_7.output.response.body.decision}",
+                                        "value": "APPROVED",
+                                        "operator": "equals"
+                                    }
+                                ],
+                                "logicalOperator": "AND"
+                            }
+                        ],
+                        "logicalOperator": "OR"
+                    },
+                    "branch-rejected": {
+                        "groups": [
+                            {
+                                "id": "group-branch-rejected",
+                                "conditions": [
+                                    {
+                                        "id": "cond-branch-rejected",
+                                        "field": "${node_7.output.response.body.decision}",
+                                        "value": "REJECTED",
+                                        "operator": "equals"
+                                    }
+                                ],
+                                "logicalOperator": "AND"
+                            }
+                        ],
+                        "logicalOperator": "OR"
+                    }
+                },
+                "executionType": "EXECUTE_FIRST_MATCH"
+            }
+        },
+        {
+            "id": "node_9",
+            "data": {
+                "id": "merge",
+                "icon": "",
+                "name": "Merge",
+                "type": "merge",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "category": "flow",
+                        "nodeType": "merge"
+                    }
+                },
+                "properties": [],
+                "description": "Merge all branches back into a single path",
+                "displayName": "Merge"
+            },
+            "type": "merge",
+            "position": {
+                "x": 250,
+                "y": 1020
+            }
+        },
+        {
+            "id": "node_10",
+            "data": {
+                "id": "gmail-send_email",
+                "icon": "https://cashfreelogo.cashfree.com/relay/gmail.svg",
+                "name": "Gmail",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "pieceName": "gmail",
+                        "actionName": "send_email",
+                        "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/gmail.svg",
+                        "pieceVersion": "0.11.4",
+                        "pieceDisplayName": "Gmail",
+                        "actionDisplayName": "Send Email"
+                    }
+                },
+                "properties": [],
+                "description": "Send Email",
+                "displayName": "Gmail"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 124.993896484375,
+                "y": 820
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {},
+                "plugin": {
+                    "id": "gmail",
+                    "name": "Gmail",
+                    "version": "0.11.4"
+                },
+                "actionName": "send_email"
+            },
+            "parentBranchId": "branch-approved",
+            "parentRouterId": "node_8",
+            "parentBranchNodeType": "router"
+        },
+        {
+            "id": "node_11",
+            "data": {
+                "id": "cashfree-payments-create-offer",
+                "icon": "https://cdn.activepieces.com/pieces/cashfree-payments.png",
+                "name": "Cashfree Payments",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "pieceName": "cashfree-payments",
+                        "actionName": "create-offer",
+                        "pieceLogoUrl": "https://cdn.activepieces.com/pieces/cashfree-payments.png",
+                        "pieceVersion": "0.1.4",
+                        "pieceDisplayName": "Cashfree Payments",
+                        "actionDisplayName": "Create Offer"
+                    }
+                },
+                "properties": [],
+                "description": "Create Offer",
+                "displayName": "Cashfree Payments"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 374.9983257661828,
+                "y": 820
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {},
+                "plugin": {
+                    "id": "cashfree-payments",
+                    "name": "Cashfree Payments",
+                    "version": "0.1.4"
+                },
+                "actionName": "create-offer"
+            },
+            "parentBranchId": "branch-rejected",
+            "parentRouterId": "node_8",
+            "parentBranchNodeType": "router"
+        }
+    ],
+    "version": 1,
+    "metadata": {
+        "description": "",
+        "displayName": "Workflow-12-Jun-2026-150338"
+    }
+}

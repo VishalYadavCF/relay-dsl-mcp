@@ -1,0 +1,389 @@
+{
+    "edges": [
+        {
+            "id": "edge-1",
+            "source": "node_1",
+            "target": "node_2"
+        },
+        {
+            "id": "edge-4",
+            "source": "node_3",
+            "target": "end"
+        },
+        {
+            "id": "edge-2",
+            "source": "node_2",
+            "target": "node_4",
+            "sourceHandle": "node_2-output-branch-1"
+        },
+        {
+            "id": "edge-5",
+            "source": "node_4",
+            "target": "node_3"
+        },
+        {
+            "id": "edge-6",
+            "source": "node_2",
+            "target": "node_5",
+            "sourceHandle": "node_2-output-branch-2"
+        },
+        {
+            "id": "edge-8",
+            "source": "node_5",
+            "target": "node_3"
+        },
+        {
+            "id": "edge-3",
+            "source": "node_2",
+            "target": "node_7",
+            "sourceHandle": "node_2-output-default"
+        },
+        {
+            "id": "edge-10",
+            "source": "node_7",
+            "target": "node_3"
+        }
+    ],
+    "nodes": [
+        {
+            "id": "node_1",
+            "data": {
+                "id": "event_payment_form_order_001",
+                "icon": "default",
+                "name": "Payment Form Order Paid",
+                "type": "trigger",
+                "inputs": [],
+                "outputs": [],
+                "version": 1,
+                "category": "cat_event_based",
+                "parameters": {
+                    "event": {
+                        "status": "active",
+                        "category": "cat_event_based",
+                        "event_id": "event_payment_form_order_001",
+                        "event_type": "PAYMENT_FORM_ORDER_WEBHOOK",
+                        "description": "Runs when an order from a payment form is paid — send invoices, fulfil orders, or push customer data to your CRM",
+                        "display_name": "Payment Form Order Paid"
+                    },
+                    "category": "cat_event_based",
+                    "eventData": {
+                        "status": "active",
+                        "category": "cat_event_based",
+                        "event_id": "event_payment_form_order_001",
+                        "event_type": "PAYMENT_FORM_ORDER_WEBHOOK",
+                        "description": "Runs when an order from a payment form is paid — send invoices, fulfil orders, or push customer data to your CRM",
+                        "display_name": "Payment Form Order Paid"
+                    },
+                    "conditions": [
+                        {
+                            "field": "data.order.order_amount",
+                            "value": "1",
+                            "operator": ">"
+                        }
+                    ],
+                    "triggerGroup": {
+                        "icon": "file-text",
+                        "name": "payment_forms_links",
+                        "group_id": "group_payment_forms_links_001",
+                        "display_name": "Payment Forms & Links"
+                    },
+                    "conditionLogic": []
+                },
+                "properties": [],
+                "description": "Runs when an order from a payment form is paid — send invoices, fulfil orders, or push customer data to your CRM",
+                "displayName": "Payment Form Order Paid"
+            },
+            "type": "trigger",
+            "position": {
+                "x": 250,
+                "y": 100
+            }
+        },
+        {
+            "id": "end",
+            "data": {
+                "id": "end",
+                "icon": "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==",
+                "name": "End",
+                "type": "end",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "",
+                "displayName": "End"
+            },
+            "type": "end",
+            "position": {
+                "x": 250,
+                "y": 1520
+            }
+        },
+        {
+            "id": "node_2",
+            "data": {
+                "id": "router",
+                "icon": "data:image/svg+xml;base64,PCFET0NUWVBFIHN2ZyBQVUJMSUMgIi0vL1czQy8vRFREIFNWRyAxLjEvL0VOIiAiaHR0cDovL3d3dy53My5vcmcvR3JhcGhpY3MvU1ZHLzEuMS9EVEQvc3ZnMTEuZHRkIj4KCjwhLS0gVXBsb2FkZWQgdG86IFNWRyBSZXBvLCB3d3cuc3ZncmVwby5jb20sIFRyYW5zZm9ybWVkIGJ5OiBTVkcgUmVwbyBNaXhlciBUb29scyAtLT4KPHN2ZyB3aWR0aD0iODAwcHgiIGhlaWdodD0iODAwcHgiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KCjxnIGlkPSJTVkdSZXBvX2JnQ2FycmllciIgc3Ryb2tlLXdpZHRoPSIwIi8+Cgo8ZyBpZD0iU1ZHUmVwb190cmFjZXJDYXJyaWVyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KCjxnIGlkPSJTVkdSZXBvX2ljb25DYXJyaWVyIj4gPHBhdGggZD0iTTEgMi4wMDAwMUwyIDFMMTQgNVY3TDEwLjAxMDIgOC41OTU5NUwxNC43MDcxIDEzLjI5MjlMMTMuMjkyOSAxNC43MDcxTDguNTk1OTQgMTAuMDEwMkw3IDE0SDVMMSAyLjAwMDAxWiIgZmlsbD0iIzY5MzBDQSIvPiA8L2c+Cgo8L3N2Zz4=",
+                "name": "Router",
+                "type": "router",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "Route workflow to different paths based on conditions",
+                "displayName": "Router"
+            },
+            "type": "router",
+            "position": {
+                "x": 250,
+                "y": 300
+            },
+            "executionInfo": {
+                "branches": [
+                    {
+                        "id": "branch-1",
+                        "name": "Branch 1"
+                    },
+                    {
+                        "id": "branch-2",
+                        "name": "Branch 2"
+                    },
+                    {
+                        "id": "default",
+                        "name": "Otherwise",
+                        "isDefault": true
+                    }
+                ],
+                "conditions": {
+                    "branch-1": {
+                        "groups": [
+                            {
+                                "id": "group-3",
+                                "conditions": [
+                                    {
+                                        "id": "condition-1782392004097",
+                                        "field": "${node_1.output.data.form.cf_form_id}",
+                                        "value": "1",
+                                        "operator": "equals"
+                                    }
+                                ],
+                                "logicalOperator": "AND"
+                            }
+                        ],
+                        "logicalOperator": "OR"
+                    },
+                    "branch-2": {
+                        "groups": [
+                            {
+                                "id": "group-1",
+                                "conditions": [
+                                    {
+                                        "id": "condition-1782392018699",
+                                        "field": "${node_1.output.data.form.cf_form_id}",
+                                        "value": "2",
+                                        "operator": "equals"
+                                    }
+                                ],
+                                "logicalOperator": "AND"
+                            }
+                        ],
+                        "logicalOperator": "OR"
+                    }
+                },
+                "executionType": "EXECUTE_FIRST_MATCH"
+            }
+        },
+        {
+            "id": "node_3",
+            "data": {
+                "id": "merge",
+                "icon": "",
+                "name": "Merge",
+                "type": "merge",
+                "label": "Merge",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "category": "flow",
+                        "nodeType": "merge"
+                    }
+                },
+                "description": "All branches converge here",
+                "displayName": "Merge"
+            },
+            "type": "merge",
+            "position": {
+                "x": 250,
+                "y": 1420
+            },
+            "_ownerRouterId": "node_2"
+        },
+        {
+            "id": "node_4",
+            "data": {
+                "id": "http-send_request",
+                "icon": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                "name": "HTTP",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "url": "",
+                    "_meta": {
+                        "pieceName": "http",
+                        "actionName": "send_request",
+                        "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                        "pieceVersion": "0.11.6",
+                        "pieceDisplayName": "HTTP",
+                        "actionDisplayName": "Send HTTP request"
+                    },
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "body_type": "json",
+                    "queryParams": {}
+                },
+                "properties": [],
+                "description": "Send HTTP request",
+                "displayName": "HTTP"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 0,
+                "y": 620
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {
+                    "url": "",
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "body_type": "json",
+                    "queryParams": {}
+                },
+                "plugin": {
+                    "id": "http",
+                    "name": "HTTP",
+                    "version": "0.11.6"
+                },
+                "actionName": "send_request"
+            },
+            "parentBranchId": "branch-1",
+            "parentRouterId": "node_2",
+            "parentBranchNodeType": "router"
+        },
+        {
+            "id": "node_5",
+            "data": {
+                "id": "http-send_request",
+                "icon": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                "name": "HTTP",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "url": "",
+                    "_meta": {
+                        "pieceName": "http",
+                        "actionName": "send_request",
+                        "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                        "pieceVersion": "0.11.6",
+                        "pieceDisplayName": "HTTP",
+                        "actionDisplayName": "Send HTTP request"
+                    },
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "queryParams": {}
+                },
+                "properties": [],
+                "description": "Send HTTP request",
+                "displayName": "HTTP"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 249.9921875,
+                "y": 620
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {
+                    "url": "",
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "queryParams": {}
+                },
+                "plugin": {
+                    "id": "http",
+                    "name": "HTTP",
+                    "version": "0.11.6"
+                },
+                "actionName": "send_request"
+            },
+            "parentBranchId": "branch-2",
+            "parentRouterId": "node_2",
+            "parentBranchNodeType": "router"
+        },
+        {
+            "id": "node_7",
+            "data": {
+                "id": "http-send_request",
+                "icon": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                "name": "HTTP",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "url": "",
+                    "_meta": {
+                        "pieceName": "http",
+                        "actionName": "send_request",
+                        "pieceLogoUrl": "https://cashfreelogo.cashfree.com/relay/http.svg",
+                        "pieceVersion": "0.11.6",
+                        "pieceDisplayName": "HTTP",
+                        "actionDisplayName": "Send HTTP request"
+                    },
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "queryParams": {}
+                },
+                "properties": [],
+                "description": "Send HTTP request",
+                "displayName": "HTTP"
+            },
+            "type": "action.node",
+            "position": {
+                "x": 499.9924489429749,
+                "y": 620
+            },
+            "executionInfo": {
+                "auth": {
+                    "connectionId": null
+                },
+                "config": {
+                    "url": "",
+                    "method": "POST",
+                    "headers": {},
+                    "authType": "NONE",
+                    "queryParams": {}
+                },
+                "plugin": {
+                    "id": "http",
+                    "name": "HTTP",
+                    "version": "0.11.6"
+                },
+                "actionName": "send_request"
+            },
+            "parentBranchId": "default",
+            "parentRouterId": "node_2",
+            "parentBranchNodeType": "router"
+        }
+    ],
+    "version": 1,
+    "metadata": {
+        "description": "",
+        "displayName": "Workflow-25-Jun-2026-182127"
+    }
+}

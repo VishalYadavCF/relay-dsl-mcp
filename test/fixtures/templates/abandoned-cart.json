@@ -1,0 +1,252 @@
+{
+    "edges": [
+        {
+            "id": "edge-1",
+            "source": "node_1",
+            "target": "node_2"
+        },
+        {
+            "id": "edge-2",
+            "source": "node_2",
+            "target": "node_3"
+        },
+        {
+            "id": "edge-4",
+            "source": "node_3",
+            "target": "node_4",
+            "sourceHandle": "node_3-output-default"
+        },
+        {
+            "id": "edge-5",
+            "source": "node_4",
+            "target": "end"
+        },
+        {
+            "id": "edge-3",
+            "source": "node_3",
+            "target": "node_6",
+            "sourceHandle": "node_3-output-branch-1"
+        },
+        {
+            "id": "edge-7",
+            "source": "node_6",
+            "target": "node_4"
+        }
+    ],
+    "nodes": [
+        {
+            "id": "node_1",
+            "data": {
+                "id": "event_abandoned_cart_001",
+                "icon": "default",
+                "name": "Abandoned Cart",
+                "type": "trigger",
+                "inputs": [],
+                "outputs": [],
+                "version": 1,
+                "category": "cat_event_based",
+                "parameters": {
+                    "eventData": {
+                        "status": "active",
+                        "category": "cat_event_based",
+                        "event_id": "event_abandoned_cart_001",
+                        "event_type": "ABANDONED_CART_WEBHOOK",
+                        "description": "Runs when a customer abandons their checkout — send recovery messages, offer discounts, or trigger re-engagement workflows",
+                        "display_name": "Abandoned Cart"
+                    },
+                    "conditions": [],
+                    "triggerGroup": {
+                        "icon": "shopping-cart",
+                        "name": "one_click_checkout",
+                        "group_id": "group_one_click_checkout_001",
+                        "display_name": "One Click Checkout"
+                    },
+                    "conditionLogic": []
+                },
+                "properties": [],
+                "description": "Runs when a customer abandons their checkout — send recovery messages, offer discounts, or trigger re-engagement workflows",
+                "displayName": "Abandoned Cart"
+            },
+            "type": "trigger",
+            "position": {
+                "x": 250,
+                "y": 100
+            }
+        },
+        {
+            "id": "end",
+            "data": {
+                "id": "end",
+                "icon": "data:image/svg+xml;base64,ICA8c3ZnCiAgICB3aWR0aD0iMjUiCiAgICBoZWlnaHQ9IjI1IgogICAgdmlld0JveD0iMCAwIDI0IDI0IgogICAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogID4KICAgIDxwYXRoCiAgICAgIGQ9Ik02IDZoMTJ2MTJINnoiCiAgICAgIGZpbGw9IiMwMEEzMzEiCiAgICAvPgogIDwvc3ZnPg==",
+                "name": "End",
+                "type": "end",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "",
+                "displayName": "End"
+            },
+            "type": "end",
+            "position": {
+                "x": 250,
+                "y": 1120
+            }
+        },
+        {
+            "id": "node_2",
+            "data": {
+                "id": "bolna-makePhoneCall",
+                "icon": "https://cdn.activepieces.com/pieces/bolna.png",
+                "name": "Bolna AI",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "pieceName": "bolna",
+                        "actionName": "makePhoneCall",
+                        "pieceLogoUrl": "https://cdn.activepieces.com/pieces/bolna.png",
+                        "pieceVersion": "0.1.4",
+                        "pieceDisplayName": "Bolna AI",
+                        "actionDisplayName": "Make Phone Call"
+                    }
+                },
+                "properties": [],
+                "description": "Make Phone Call",
+                "displayName": "Bolna AI"
+            },
+            "executionInfo": {
+                "actionName": "makePhoneCall",
+                "plugin": {
+                    "id": "bolna",
+                    "name": "Bolna AI",
+                    "version": "0.1.4"
+                }
+            },
+            "type": "action.node",
+            "position": {
+                "x": 250,
+                "y": 301
+            }
+        },
+        {
+            "id": "node_3",
+            "data": {
+                "id": "router",
+                "icon": "data:image/svg+xml;base64,PCFET0NUWVBFIHN2ZyBQVUJMSUMgIi0vL1czQy8vRFREIFNWRyAxLjEvL0VOIiAiaHR0cDovL3d3dy53My5vcmcvR3JhcGhpY3MvU1ZHLzEuMS9EVEQvc3ZnMTEuZHRkIj4KCjwhLS0gVXBsb2FkZWQgdG86IFNWRyBSZXBvLCB3d3cuc3ZncmVwby5jb20sIFRyYW5zZm9ybWVkIGJ5OiBTVkcgUmVwbyBNaXhlciBUb29scyAtLT4KPHN2ZyB3aWR0aD0iODAwcHgiIGhlaWdodD0iODAwcHgiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KCjxnIGlkPSJTVkdSZXBvX2JnQ2FycmllciIgc3Ryb2tlLXdpZHRoPSIwIi8+Cgo8ZyBpZD0iU1ZHUmVwb190cmFjZXJDYXJyaWVyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KCjxnIGlkPSJTVkdSZXBvX2ljb25DYXJyaWVyIj4gPHBhdGggZD0iTTEgMi4wMDAwMUwyIDFMMTQgNVY3TDEwLjAxMDIgOC41OTU5NUwxNC43MDcxIDEzLjI5MjlMMTMuMjkyOSAxNC43MDcxTDguNTk1OTQgMTAuMDEwMkw3IDE0SDVMMSAyLjAwMDAxWiIgZmlsbD0iIzY5MzBDQSIvPiA8L2c+Cgo8L3N2Zz4=",
+                "name": "Router",
+                "type": "router",
+                "version": 1,
+                "parameters": {},
+                "properties": [],
+                "description": "Route workflow to different paths based on conditions",
+                "displayName": "Router"
+            },
+            "type": "router",
+            "position": {
+                "x": 250,
+                "y": 500
+            },
+            "executionInfo": {
+                "branches": [
+                    {
+                        "id": "branch-1",
+                        "name": "Branch 1"
+                    },
+                    {
+                        "id": "default",
+                        "name": "Otherwise",
+                        "isDefault": true
+                    }
+                ],
+                "conditions": {
+                    "branch-1": {
+                        "groups": [
+                            {
+                                "id": "group-1",
+                                "conditions": [
+                                    {
+                                        "id": "condition-1781255819936",
+                                        "field": "${node_2.output.response.body.decision}",
+                                        "value": "APPROVED",
+                                        "operator": "equals"
+                                    }
+                                ],
+                                "logicalOperator": "AND"
+                            }
+                        ],
+                        "logicalOperator": "OR"
+                    }
+                },
+                "executionType": "EXECUTE_FIRST_MATCH"
+            }
+        },
+        {
+            "id": "node_4",
+            "data": {
+                "id": "merge",
+                "icon": "",
+                "name": "Merge",
+                "type": "merge",
+                "label": "Merge",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "category": "flow",
+                        "nodeType": "merge"
+                    }
+                },
+                "description": "All branches converge here",
+                "displayName": "Merge"
+            },
+            "type": "merge",
+            "position": {
+                "x": 250,
+                "y": 1020
+            }
+        },
+        {
+            "id": "node_6",
+            "data": {
+                "id": "cashfree-payments-create-payment-link",
+                "icon": "https://cdn.activepieces.com/pieces/cashfree-payments.png",
+                "name": "Cashfree Payments",
+                "type": "action.node",
+                "version": 1,
+                "parameters": {
+                    "_meta": {
+                        "pieceName": "cashfree-payments",
+                        "actionName": "create-payment-link",
+                        "pieceLogoUrl": "https://cdn.activepieces.com/pieces/cashfree-payments.png",
+                        "pieceVersion": "0.1.4",
+                        "pieceDisplayName": "Cashfree Payments",
+                        "actionDisplayName": "Create Payment Link"
+                    }
+                },
+                "properties": [],
+                "description": "Create Payment Link",
+                "displayName": "Cashfree Payments"
+            },
+            "executionInfo": {
+                "actionName": "create-payment-link",
+                "plugin": {
+                    "id": "cashfree-payments",
+                    "name": "Cashfree Payments",
+                    "version": "0.1.4"
+                }
+            },
+            "type": "action.node",
+            "position": {
+                "x": 124.99609375,
+                "y": 820
+            },
+            "parentBranchId": "branch-1",
+            "parentRouterId": "node_3",
+            "parentBranchNodeType": "router"
+        }
+    ],
+    "version": 1,
+    "metadata": {
+        "description": "",
+        "displayName": "Abandoned Cart"
+    }
+}
