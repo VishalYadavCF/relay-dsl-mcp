@@ -42,7 +42,9 @@ export function buildApp(store: WorkflowStore = storeFromEnv(), catalog = Catalo
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 3977);
-  buildApp().listen(port, () => {
-    console.log(`relay-dsl MCP listening on http://127.0.0.1:${port}/mcp (store=${process.env.RELAY_STORE ?? "file"})`);
+  // No auth on /mcp: bind to loopback unless HOST is set deliberately.
+  const host = process.env.HOST ?? "127.0.0.1";
+  buildApp().listen(port, host, () => {
+    console.log(`relay-dsl MCP listening on http://${host}:${port}/mcp (store=${process.env.RELAY_STORE ?? "file"})`);
   });
 }

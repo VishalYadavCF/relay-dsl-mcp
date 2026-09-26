@@ -57,28 +57,29 @@ export class Catalog {
 export interface ConfigProblem {
   field: string;
   message: string;
+  kind: "unknown" | "type" | "enum" | "required";
 }
 
 export function checkConfig(schema: ConfigSchema, config: Record<string, unknown>, opts: { partial?: boolean } = {}): ConfigProblem[] {
   const problems: ConfigProblem[] = [];
-  const reserved = new Set(["connectionId"]);
+  const reserved = new Set(["connectionId", "connection"]);
   for (const [k, v] of Object.entries(config)) {
     if (reserved.has(k)) continue;
     const f = schema.properties[k];
     if (!f) {
-      if (!schema.additionalProperties) problems.push({ field: k, message: `Unknown field '${k}'. Known fields: ${Object.keys(schema.properties).join(", ") || "(none)"}` });
+      if (!schema.additionalProperties) problems.push({ kind: "unknown", field: k, message: `Unknown field '${k}'. Known fields: ${Object.keys(schema.properties).join(", ") || "(none)"}` });
       continue;
     }
     if (f.type !== "any" && v !== null && v !== undefined) {
       const actual = Array.isArray(v) ? "array" : typeof v;
       const ok = f.type === actual || (f.type === "number" && actual === "string" && f.acceptsReference);
-      if (!ok) problems.push({ field: k, message: `Field '${k}' must be ${f.type}, got ${actual}` });
+      if (!ok) problems.push({ kind: "type", field: k, message: `Field '${k}' must be ${f.type}, got ${actual}` });
     }
-    if (f.enum && typeof v !== "undefined" && !f.enum.includes(v as string)) problems.push({ field: k, message: `Field '${k}' must be one of ${f.enum.join(", ")}` });
+    if (f.enum && v !== undefined && v !== null && v !== "" && !f.enum.includes(v as string)) problems.push({ kind: "enum", field: k, message: `Field '${k}' must be one of ${f.enum.join(", ")}` });
   }
   if (!opts.partial) {
     for (const r of schema.required ?? []) {
-      if (config[r] === undefined || config[r] === "") problems.push({ field: r, message: `Required field '${r}' is missing` });
+      if (config[r] === undefined || config[r] === null || config[r] === "") problems.push({ kind: "required", field: r, message: `Required field '${r}' is missing` });
     }
   }
   return problems;

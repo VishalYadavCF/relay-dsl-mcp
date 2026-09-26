@@ -37,6 +37,8 @@ export const TASKS: EvalTask[] = [
       { kind: "sequence", path: [{ role: "trigger", nodeType: PAY }, code, gmail], label: "trigger → code → gmail" },
       { kind: "field", match: gmail, path: "receiver", pattern: "finance@acme\\.test", label: "gmail receiver" },
       { kind: "field", match: gmail, path: "body", pattern: "\\$\\{node_\\d+\\.output\\.data\\.order\\.order_id\\}", label: "body references order id" },
+      { kind: "field", match: code, path: "config", pattern: "order_amount", label: "code receives the order amount" },
+      { kind: "field", match: code, path: "config.sourceCode.code", pattern: "\\*\\s*100|100\\s*\\*", label: "code multiplies by 100" },
       { kind: "count", match: { role: "piece" }, n: 1 },
     ],
   },
@@ -49,7 +51,8 @@ export const TASKS: EvalTask[] = [
     checks: [
       { kind: "count", match: { role: "trigger", nodeType: REFUND }, n: 1 },
       { kind: "count", match: { role: "router" }, n: 1 },
-      { kind: "differentBranches", a: slackDm, b: gmail, label: "slack and gmail in different branches" },
+      { kind: "inBranch", match: slackDm, conditionPattern: "5000", label: "slack in the > 5000 branch" },
+      { kind: "inBranch", match: gmail, isDefault: true, label: "gmail in the otherwise branch" },
       { kind: "field", match: { role: "router" }, path: "conditions", pattern: "refund_amount.*greater_than.*5000|5000.*greater_than", label: "condition > 5000" },
     ],
   },
@@ -63,8 +66,8 @@ export const TASKS: EvalTask[] = [
       { kind: "count", match: { role: "piece", nodeType: "slack.request_approval_direct_message" }, n: 1 },
       { kind: "count", match: { role: "router" }, n: 1, label: "exactly one (approval) router" },
       { kind: "field", match: { role: "router" }, path: "conditions", pattern: "output\\.response\\.body\\.decision", label: "branches on the approval decision" },
-      { kind: "inBranch", match: gmail, branchName: "approv", label: "gmail in Approved" },
-      { kind: "inBranch", match: slackDm, branchName: "reject", label: "slack DM in Rejected" },
+      { kind: "inBranch", match: gmail, conditionPattern: '"APPROVED"', label: "gmail in Approved" },
+      { kind: "inBranch", match: slackDm, conditionPattern: '"REJECTED"', label: "slack DM in Rejected" },
     ],
   },
   {
@@ -212,7 +215,7 @@ export const TASKS: EvalTask[] = [
       },
     ],
     checks: [
-      { kind: "inBranch", match: slackDm, branchName: "expensive", label: "slack in the router's first branch" },
+      { kind: "inBranch", match: slackDm, conditionPattern: "price", label: "slack in the router's first (price) branch" },
       { kind: "inLoopBody", match: slackDm },
       { kind: "field", match: slackDm, path: "text", pattern: "\\$\\{node_2\\.output\\.item", label: "uses the loop item" },
       { kind: "count", match: slackDm, n: 1 },

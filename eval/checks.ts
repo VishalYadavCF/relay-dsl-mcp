@@ -11,7 +11,8 @@ export interface Matcher {
 export type Check =
   | { kind: "count"; match: Matcher; n?: number; min?: number; max?: number; label?: string }
   | { kind: "sequence"; path: Matcher[]; label?: string }
-  | { kind: "inBranch"; match: Matcher; branchName: string; router?: Matcher; label?: string }
+  /** Node inside a router branch selected by name regex, by a regex over that branch's conditions, or by being the default branch. */
+  | { kind: "inBranch"; match: Matcher; branchName?: string; conditionPattern?: string; isDefault?: boolean; router?: Matcher; label?: string }
   | { kind: "branchSequence"; branchName: string; path: Matcher[]; label?: string }
   | { kind: "differentBranches"; a: Matcher; b: Matcher; label?: string }
   | { kind: "inLoopBody"; match: Matcher; label?: string }
@@ -61,7 +62,7 @@ interface Ctx {
   dsl: WorkflowDsl;
   g: Graph;
   mainLine: DslNode[];
-  branches: { routerId: string; name: string; nodes: DslNode[]; seq: Seq }[];
+  branches: { routerId: string; branchId: string; name: string; nodes: DslNode[]; seq: Seq }[];
   loopBodies: Set<string>;
 }
 
@@ -89,7 +90,7 @@ function context(dsl: WorkflowDsl): Ctx {
           if (s.terminal === "branchEnd" && s.terminalNodeId) brNodes.push(g.node(s.terminalNodeId)!);
         };
         collect(b.seq);
-        if (!isLoop(blockNode)) branches.push({ routerId: it.id, name: b.name, nodes: brNodes, seq: b.seq });
+        if (!isLoop(blockNode)) branches.push({ routerId: it.id, branchId: b.branchId, name: b.name, nodes: brNodes, seq: b.seq });
         deep(b.seq.items, insideLoop || isLoop(blockNode));
         if (isLoop(blockNode) || insideLoop) for (const n of brNodes) loopBodies.add(n.id);
       }
@@ -121,7 +122,18 @@ export function runCheck(dsl: WorkflowDsl, c: Check): boolean {
     case "sequence":
       return subsequence(ctx.mainLine, c.path);
     case "inBranch":
-      return ctx.branches.some((b) => new RegExp(c.branchName, "i").test(b.name) && (!c.router || matches(ctx.g.node(b.routerId), c.router)) && b.nodes.some((n) => matches(n, c.match)));
+      return ctx.branches.some((b) => {
+        const router = ctx.g.node(b.routerId);
+        const decl = (router?.executionInfo?.branches ?? []).find((x: any) => x.id === b.branchId);
+        const cond = JSON.stringify(router?.executionInfo?.conditions?.[b.branchId] ?? "");
+        return (
+          (!c.branchName || new RegExp(c.branchName, "i").test(b.name)) &&
+          (!c.conditionPattern || new RegExp(c.conditionPattern, "i").test(cond)) &&
+          (c.isDefault === undefined || !!decl?.isDefault === c.isDefault || (c.isDefault && cond === '""')) &&
+          (!c.router || matches(router, c.router)) &&
+          b.nodes.some((n) => matches(n, c.match))
+        );
+      });
     case "branchSequence":
       return ctx.branches.some((b) => new RegExp(c.branchName, "i").test(b.name) && subsequence(b.nodes, c.path));
     case "differentBranches":

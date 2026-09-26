@@ -91,7 +91,9 @@ export class Editor {
   private removeEdges(pred: (e: DslEdge) => boolean) {
     this.dsl.edges = this.dsl.edges.filter((e) => !pred(e));
   }
+  private removed: DslNode[] = [];
   private removeNodes(ids: Set<string>) {
+    this.removed.push(...this.dsl.nodes.filter((n) => ids.has(n.id)));
     this.dsl.nodes = this.dsl.nodes.filter((n) => !ids.has(n.id));
     this.removeEdges((e) => ids.has(e.source) || ids.has(e.target));
   }
@@ -264,6 +266,7 @@ export class Editor {
       if (b.conditions) conditions[brs[i].id] = toRouterConditions(b.conditions, brs[i].id);
     });
     this.assertDistinctConditions(conditions);
+    brs.forEach((b, i) => this.assertUniqueName(brs.slice(0, i), b.name));
     const ids = this.nodeIds();
     const routerId = ids();
     const mergeId = ids();
@@ -320,10 +323,15 @@ export class Editor {
     const p = this.parsed();
     const merge = p.convergence.get(routerId)!;
     const brs: any[] = r.executionInfo!.branches;
+    this.assertUniqueName(brs, name);
+    if (isDefault && brs.some((b) => b.isDefault)) throw new OpError("INVALID_ARGS", `Router ${routerId} already has a default branch`, "Only one branch can be the default; add a conditional branch instead.", routerId);
     let i = brs.length + 1;
     while (brs.some((b) => b.id === `branch-${i}`)) i++;
-    const id = `branch-${i}`;
-    brs.push({ id, name, ...(isDefault && { isDefault: true }) });
+    const id = isDefault ? "default" : `branch-${i}`;
+    const entry = { id, name, ...(isDefault && { isDefault: true }) };
+    // Upstream RouterConfiguration.addBranch inserts before a trailing default branch; order matters for EXECUTE_FIRST_MATCH.
+    if (!isDefault && brs.at(-1)?.isDefault) brs.splice(brs.length - 1, 0, entry);
+    else brs.push(entry);
     if (conditions) r.executionInfo!.conditions[id] = toRouterConditions(conditions, id);
     this.assertDistinctConditions(r.executionInfo!.conditions);
     this.addEdge(routerId, merge, branchHandle(routerId, id));
@@ -337,6 +345,12 @@ export class Editor {
     return ids;
   }
 
+  private assertUniqueName(brs: any[], name: string, exceptId?: string) {
+    if (brs.some((b) => b.id !== exceptId && String(b.name).trim().toLowerCase() === name.trim().toLowerCase())) {
+      throw new OpError("INVALID_ARGS", `A branch named '${name}' already exists`, "Branch names must be unique.");
+    }
+  }
+
   private continuingBranches(p: Parsed, routerId: string, except: string) {
     const block = findBlock(p, routerId);
     return block ? block.branches.filter((b) => b.branchId !== except && b.seq.terminal === "convergence").length : 0;
@@ -347,6 +361,9 @@ export class Editor {
     const g = this.graph();
     const p = this.parsed();
     this.branchEdge(g, routerId, branchId);
+    if (r.executionInfo!.branches.length <= 2) {
+      throw new OpError("INVALID_ARGS", `Router ${routerId} must keep at least two branches`, "Delete the whole router instead (delete_node), or add a branch first.", routerId);
+    }
     if (!this.continuingBranches(p, routerId, branchId)) {
       throw new OpError("LAST_CONTINUING_BRANCH", `Removing '${branchId}' would leave no branch of ${routerId} reaching its merge`, "End a different branch or delete the whole router.", routerId);
     }
@@ -363,6 +380,7 @@ export class Editor {
     const r = this.router(routerId);
     const b = r.executionInfo!.branches.find((x: any) => x.id === branchId);
     if (!b) throw new OpError("UNKNOWN_BRANCH", `Router ${routerId} has no branch '${branchId}'`, `Known: ${r.executionInfo!.branches.map((x: any) => x.id).join(", ")}`, routerId);
+    this.assertUniqueName(r.executionInfo!.branches, name, branchId);
     b.name = name;
     return {};
   }
@@ -476,8 +494,14 @@ export class Editor {
 
   /** Blank ${deleted.x} references and prune router conditions left empty (as cleanupDeletedNodeReferences). */
   private cleanupReferences(deleted: Set<string>) {
+    const varsOf = (nodes: DslNode[]) => new Set(nodes.filter((n) => n.data?.id === NodeId.SET_VARIABLE).flatMap((n) => Object.keys(n.executionInfo?.config?.variables ?? {})));
+    const stillDefined = varsOf(this.dsl.nodes);
+    const orphanVars = new Set([...varsOf(this.removed.filter((n) => deleted.has(n.id)))].filter((v) => !stillDefined.has(v)));
     const clean = (v: any): any => {
-      if (typeof v === "string") return v.replace(/\$\{([^.}]+)\.([^}]+)\}/g, (m, root) => (deleted.has(root) ? "" : m));
+      if (typeof v === "string")
+        return v
+          .replace(/\$\{workflow\.variables\.([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, name) => (orphanVars.has(name) ? "" : m))
+          .replace(/\$\{([^.}]+)\.([^}]+)\}/g, (m, root) => (deleted.has(root) ? "" : m));
       if (Array.isArray(v)) return v.map(clean);
       if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
       return v;

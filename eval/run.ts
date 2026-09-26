@@ -102,7 +102,12 @@ for (const arm of arms) {
       }
       const final = await store.get(wf.id).catch(() => undefined);
       const dsl = final?.dsl ?? fx.dsl;
-      const v = validate(dsl, catalog);
+      let v: ReturnType<typeof validate>;
+      try {
+        v = validate(dsl, catalog);
+      } catch (e) {
+        v = { errors: [{ code: "VALIDATOR_CRASH", message: String((e as Error)?.message ?? e) }], warnings: [] };
+      }
       const results = task.checks.map((c) => ({ c, ok: runCheck(dsl, c) }));
       const calls = readCalls(wf.id);
       const row: Row = {

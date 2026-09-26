@@ -231,11 +231,20 @@ export function approvalConditions(approvalNodeId: string) {
   };
 }
 
-/** Comparable form of branch conditions (ignores generated ids). */
+/** Comparable form of branch conditions, order-independent (mirrors RouterConfiguration getBranchSignature). */
+const NO_VALUE_OPERATORS = ["is_empty", "is_not_empty"];
 export function conditionsSignature(c: any): string {
-  if (!c?.groups) return "";
-  return JSON.stringify({
-    op: c.logicalOperator,
-    groups: c.groups.map((g: any) => ({ op: g.logicalOperator, c: (g.conditions ?? []).map((x: any) => [x.field, x.operator, String(x.value ?? "")]) })),
-  });
+  if (!c || !Array.isArray(c.groups)) return "";
+  return c.groups
+    .flatMap((g: any) => (Array.isArray(g?.conditions) ? g.conditions : []))
+    .filter((x: any) => x?.field && x?.operator && (NO_VALUE_OPERATORS.includes(x.operator) || (x.value !== undefined && x.value !== "")))
+    .map((x: any) => `${x.field}|${x.operator}|${String(x.value ?? "")}`)
+    .sort()
+    .join("&&");
 }
+
+/** Is this router the auto-added Approval Router of an approval step? */
+export const isApprovalRouterNode = (n: { executionInfo?: Record<string, any> }) => {
+  const ids = (n.executionInfo?.branches ?? []).map((b: any) => b.id);
+  return ids.includes("branch-approved") && ids.includes("branch-rejected") && JSON.stringify(n.executionInfo?.conditions ?? {}).includes(APPROVAL_DECISION_PATH);
+};

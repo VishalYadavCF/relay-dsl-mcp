@@ -20,6 +20,19 @@ export const SET_VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const bad = (field: string, message: string, nodeType: string) =>
   new OpError("INVALID_CONFIG", message, `Call get_node_type({ ids: ["${nodeType}"] }) for the config schema. Field: ${field}`);
 
+/** Mirrors WaitNodeConfiguration save-time checks. */
+export function waitIssue(w: Record<string, any>): { field: string; message: string } | undefined {
+  if (w.waitType === "duration") return Number(w.durationValue) > 0 ? undefined : { field: "durationValue", message: "Duration must be a positive number" };
+  if (w.waitType === "scheduled_date") {
+    const v = String(w.scheduledDateVar ?? "").trim();
+    if (!v) return { field: "scheduledDateVar", message: "scheduledDateVar is required for a scheduled wait" };
+    if (!/^\$\{.+\}$/.test(v) && isNaN(new Date(v).getTime())) return { field: "scheduledDateVar", message: `'${v}' is neither a \${...} reference nor a valid date` };
+    if (w.offsetDirection !== "exact" && !(Number(w.offsetValue) > 0)) return { field: "offsetValue", message: "Offset must be a positive number" };
+    return undefined;
+  }
+  return { field: "waitType", message: "waitType must be 'duration' or 'scheduled_date'" };
+}
+
 export function blockedCodePattern(code: string): string | undefined {
   return BLOCKED_CODE_PATTERNS.find((p) => p.re.test(code))?.label;
 }
@@ -46,12 +59,18 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
     if (!entry) throw new OpError("UNKNOWN_NODE_TYPE", `Piece action for ${node.id} is not in the catalog`, "list_node_types shows supported actions.");
     const problems = checkConfig(entry.configSchema, config, { partial: true });
     if (problems.length) throw bad(problems[0].field, problems.map((p) => p.message).join("; "), entry.id);
-    const { connectionId, ...fields } = config as Record<string, unknown> & { connectionId?: string | null };
+    const { connectionId: rawConn, connection: rawConnection, ...fields } = config as Record<string, unknown>;
+    const given = rawConn !== undefined ? rawConn : rawConnection;
+    // Canvas-saved connection ids are numbers (e.g. 40) and are mirrored into config.connection.
+    const connectionId = typeof given === "string" && /^\d+$/.test(given) ? Number(given) : given;
     const ei = node.executionInfo;
     ei.config = { ...(ei.config ?? {}), ...fields };
-    if (connectionId !== undefined) ei.auth = { connectionId };
+    if (connectionId !== undefined) {
+      ei.auth = { connectionId };
+      ei.config.connection = connectionId;
+    }
     const meta = node.data.parameters?._meta;
-    node.data.parameters = { ...ei.config, ...(ei.auth?.connectionId != null && { connection: ei.auth.connectionId }), ...(meta && { _meta: meta }) };
+    node.data.parameters = { ...ei.config, ...(meta && { _meta: meta }) };
     return;
   }
 
@@ -93,7 +112,8 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
             ? { waitType: merged.waitType, dateInputMode: merged.dateInputMode, scheduledDateVar: merged.scheduledDateVar, offsetDirection: "exact" }
             : { waitType: merged.waitType, dateInputMode: merged.dateInputMode, scheduledDateVar: merged.scheduledDateVar, offsetValue: merged.offsetValue, offsetUnit: merged.offsetUnit, offsetDirection: merged.offsetDirection }
           : { waitType: "duration", durationValue: String(merged.durationValue ?? "5"), durationUnit: merged.durationUnit ?? "minutes" };
-      if (w.waitType === "duration" && !(Number((w as any).durationValue) > 0)) throw bad("durationValue", "Duration must be a positive number", NodeId.WAIT);
+      const waitProblem = waitIssue(w);
+      if (waitProblem) throw bad(waitProblem.field, waitProblem.message, NodeId.WAIT);
       node.executionInfo = w;
       return;
     }

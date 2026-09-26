@@ -1,8 +1,9 @@
 import { Catalog, checkConfig } from "../catalog/catalog.js";
-import { Graph, ancestors, isBranchEnd, isConvergence, isLoop, isMainEnd, isRouter, isStart, isTrigger, parse } from "../dsl/graph.js";
+import { Graph, ancestors, isBranchEnd, isConvergence, isLoop, isRouter, isStart, isTrigger, parse } from "../dsl/graph.js";
 import { DslNode, LOOP_BODY_BRANCH, NodeId, NodeType, WorkflowDsl } from "../dsl/types.js";
 import { normalize } from "../layout/normalize.js";
-import { PROMPT_VAR_RE, SET_VAR_RE, blockedCodePattern } from "../ops/configure.js";
+import { conditionsSignature } from "../ops/builders.js";
+import { PROMPT_VAR_RE, SET_VAR_RE, blockedCodePattern, waitIssue } from "../ops/configure.js";
 
 export interface Issue {
   code: string;
@@ -17,6 +18,20 @@ export interface ValidationResult {
 
 const REF_RE = /\$\{([^}]+)\}/g;
 
+// NodeTypeGroup at commonwebapp origin/master@77c234aa2 (common/src/types/enums.ts).
+const KNOWN_TYPES = new Set(["trigger", "action.node", "router", "loop", "loop_end", "branch", "merge", "start", "end", "cf_default", "data_fetcher.node", "action.wait", "prompt", "js_code", "set_variable"]);
+const BUILTIN_TYPE: Record<string, string> = {
+  [NodeId.CODE]: NodeType.CODE,
+  [NodeId.PROMPT]: NodeType.PROMPT,
+  [NodeId.SET_VARIABLE]: NodeType.SET_VARIABLE,
+  [NodeId.WAIT]: NodeType.WAIT,
+  [NodeId.DATA_FETCHER]: NodeType.DATA_FETCHER,
+  [NodeId.ROUTER]: NodeType.ROUTER,
+  [NodeId.LOOP]: NodeType.LOOP,
+  [NodeId.LOOP_END]: NodeType.LOOP_END,
+  [NodeId.MERGE]: NodeType.MERGE,
+};
+
 function* strings(v: unknown, skip = new Set<string>()): Generator<string> {
   if (typeof v === "string") yield v;
   else if (Array.isArray(v)) for (const x of v) yield* strings(x, skip);
@@ -30,6 +45,8 @@ function refPayload(n: DslNode): unknown[] {
   delete params.event;
   delete params.triggerGroup;
   const { children, branches, ...ei } = n.executionInfo ?? {};
+  if (ei.config?.sourceCode) ei.config = { ...ei.config, sourceCode: undefined };
+  delete params.sourceCode;
   return [params, ei];
 }
 
@@ -47,6 +64,10 @@ export function validate(dsl: WorkflowDsl, catalog: Catalog = Catalog.default())
     }
   }
   if (errors.length) return { errors, warnings };
+  for (const n of dsl.nodes) {
+    if (!KNOWN_TYPES.has(n.type)) errors.push({ code: "UNKNOWN_NODE_TYPE", message: `Node ${n.id} has type '${n.type}', which the canvas cannot render`, nodeId: n.id });
+    else if (BUILTIN_TYPE[n.data.id] && BUILTIN_TYPE[n.data.id] !== n.type) errors.push({ code: "NODE_TYPE_MISMATCH", message: `Node ${n.id} is a '${n.data.id}' but has type '${n.type}' (expected '${BUILTIN_TYPE[n.data.id]}')`, nodeId: n.id });
+  }
 
   const parsed = parse(dsl);
   for (const i of parsed.issues) errors.push({ code: i.code, message: i.message, nodeId: i.nodeId });
@@ -136,12 +157,25 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
   const w = (code: string, message: string, hint?: string) => warnings.push({ code, message, nodeId: n.id, ...(hint && { hint }) });
   const e = (code: string, message: string) => errors.push({ code, message, nodeId: n.id });
   if (isRouter(n)) {
-    if (!ei || !Array.isArray(ei.branches) || typeof ei.conditions !== "object" || !ei.executionType) e("EXECUTION_INFO_SHAPE", `Router ${n.id} needs executionInfo { branches[], conditions{}, executionType }`);
-    else {
-      const ids = new Set(ei.branches.map((b: any) => b.id));
-      for (const k of Object.keys(ei.conditions)) if (!ids.has(k)) e("EXECUTION_INFO_SHAPE", `Router ${n.id} has conditions for unknown branch '${k}'`);
-      for (const b of ei.branches) if (!b.isDefault && !ei.conditions[b.id]) w("MISSING_CONFIG", `Branch '${b.name}' of ${n.id} has no conditions`, "set_branch_conditions");
+    if (!ei || !Array.isArray(ei.branches) || !ei.conditions || typeof ei.conditions !== "object" || Array.isArray(ei.conditions) || !ei.executionType) {
+      e("EXECUTION_INFO_SHAPE", `Router ${n.id} needs executionInfo { branches[], conditions{}, executionType }`);
+      return;
     }
+    const ids = new Set(ei.branches.map((b: any) => b?.id));
+    if (ei.branches.some((b: any) => !b || typeof b.id !== "string" || typeof b.name !== "string")) e("EXECUTION_INFO_SHAPE", `Router ${n.id} branches must be { id, name }`);
+    for (const [k, c] of Object.entries<any>(ei.conditions)) {
+      if (!ids.has(k)) e("EXECUTION_INFO_SHAPE", `Router ${n.id} has conditions for unknown branch '${k}'`);
+      const okShape =
+        c && typeof c === "object" && Array.isArray(c.groups) && c.groups.every((g: any) => g && Array.isArray(g.conditions) && g.conditions.every((r: any) => r && typeof r.field === "string" && typeof r.operator === "string"));
+      if (!okShape) e("EXECUTION_INFO_SHAPE", `Router ${n.id} conditions for '${k}' must be { logicalOperator, groups: [{ logicalOperator, conditions: [{ field, operator, value }] }] }`);
+    }
+    const seen = new Map<string, string>();
+    for (const [k, c] of Object.entries<any>(ei.conditions)) {
+      const sig = conditionsSignature(c);
+      if (sig && seen.has(sig)) e("DUPLICATE_CONDITIONS", `Router ${n.id}: branches '${seen.get(sig)}' and '${k}' have identical conditions`);
+      else if (sig) seen.set(sig, k);
+    }
+    for (const b of ei.branches) if (b && !b.isDefault && !ei.conditions[b.id]) w("MISSING_CONFIG", `Branch '${b.name}' of ${n.id} has no conditions`, "set_branch_conditions");
     return;
   }
   if (isLoop(n)) {
@@ -157,7 +191,11 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
     }
     const entry = catalog.resolve(`${ei.plugin.id}.${ei.actionName}`);
     if (!entry) return;
-    const missing = checkConfig(entry.configSchema, ei.config ?? {}).filter((p) => p.message.startsWith("Required"));
+    // The catalog snapshot is approximate: only wrong value types are errors; unknown fields/enum values warn.
+    const problems = checkConfig(entry.configSchema, ei.config ?? {});
+    const missing = problems.filter((p) => p.kind === "required");
+    for (const p of problems.filter((x) => x.kind === "type")) e("INVALID_CONFIG", `${n.id}: ${p.message}`);
+    for (const p of problems.filter((x) => x.kind === "unknown" || x.kind === "enum")) w("CONFIG_SCHEMA", `${n.id}: ${p.message}`);
     if (missing.length) w("MISSING_CONFIG", `${n.id} is missing: ${missing.map((m) => m.field).join(", ")}`, "configure_node");
     if (entry.needsConnection && !ei.auth?.connectionId) w("MISSING_CONNECTION", `${n.id} has no connectionId`, "configure_node with connectionId");
     return;
@@ -191,12 +229,17 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
       }
       return;
     }
-    case NodeId.WAIT:
-      if (!ei?.waitType) e("EXECUTION_INFO_SHAPE", `Wait node ${n.id} needs executionInfo.waitType`);
+    case NodeId.WAIT: {
+      if (!ei?.waitType) {
+        e("EXECUTION_INFO_SHAPE", `Wait node ${n.id} needs executionInfo.waitType`);
+        return;
+      }
+      const issue = waitIssue(ei);
+      if (issue) e("INVALID_CONFIG", `Wait node ${n.id}: ${issue.message}`);
       return;
+    }
   }
   if (isTrigger(n) && n.data.category === "cat_scheduled" && !n.data.parameters?.eventData?.cron_schedule?.cronExpression) {
     w("MISSING_CONFIG", `Schedule trigger ${n.id} has no cronExpression`, "configure_node with cronExpression");
   }
-  void isMainEnd;
 }

@@ -110,7 +110,20 @@ export function parse(dsl: WorkflowDsl): Parsed {
   }
   if (!dsl.nodes.some(isMainEnd)) issues.push({ code: "NO_END", message: "Workflow has no 'end' node" });
 
+  const resolving = new Set<string>();
   const findConvergence = (block: DslNode): string | null => {
+    if (resolving.has(block.id)) {
+      issues.push({ code: "CYCLE", message: `Block ${block.id} is part of a cycle`, nodeId: block.id });
+      return null;
+    }
+    resolving.add(block.id);
+    try {
+      return findConvergenceInner(block);
+    } finally {
+      resolving.delete(block.id);
+    }
+  };
+  const findConvergenceInner = (block: DslNode): string | null => {
     const wantLoopEnd = isLoop(block);
     const owned = dsl.nodes.find((n) => ownerOf(n) === block.id && (wantLoopEnd ? isLoopEnd(n) : isMerge(n)));
     if (owned) return owned.id;

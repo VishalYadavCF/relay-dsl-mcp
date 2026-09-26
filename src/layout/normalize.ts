@@ -1,5 +1,6 @@
 import { DslNode, LOOP_BODY_BRANCH, WorkflowDsl } from "../dsl/types.js";
 import { Parsed, Seq, StructIssue, isBranchEnd, isLoop, isLoopEnd, parse } from "../dsl/graph.js";
+import { isApprovalRouterNode } from "../ops/builders.js";
 
 export const LAYOUT = {
   START_Y: 100,
@@ -34,7 +35,10 @@ export function normalize(dsl: WorkflowDsl): { dsl: WorkflowDsl; issues: StructI
         n._ownerRouterId = info.convergenceOf;
         delete n._ownerLoopId;
       }
-      if (last?.blockType === "loop") setStamps(n, last.blockId, last.branchId, "loop");
+      // buildConvergenceNode stamps a merge only inside a loop body; buildApprovalSetup stamps the
+      // approval merge with whatever branch encloses it (router or loop).
+      const owner = byId.get(info.convergenceOf);
+      if (last && (last.blockType === "loop" || (owner && isApprovalRouterNode(owner)))) setStamps(n, last.blockId, last.branchId, last.blockType);
       else clearStamps(n);
       continue;
     }
