@@ -35,7 +35,8 @@ export class FileStore implements WorkflowStore {
 
   async create(name: string, description = "", dsl?: WorkflowDsl): Promise<Workflow> {
     const displayName = withPrefix(name);
-    const wf: Workflow = { id: `wf_${randomUUID().slice(0, 8)}`, displayName, description, dsl: dsl ?? emptyDsl(displayName, description) };
+    const base = dsl ?? emptyDsl(displayName, description);
+    const wf: Workflow = { id: `wf_${randomUUID().slice(0, 8)}`, displayName, description, dsl: { ...base, metadata: { ...(base.metadata ?? {}), displayName, description } } };
     await this.save(wf);
     return wf;
   }

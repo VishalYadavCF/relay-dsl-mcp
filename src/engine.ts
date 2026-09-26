@@ -5,6 +5,7 @@ import { Created, Editor } from "./ops/apply.js";
 import { OpError, ToolError } from "./ops/errors.js";
 import { Operation, OperationSchema } from "./ops/schemas.js";
 import { Issue, validate } from "./validate/validate.js";
+import { withPrefix } from "./store/store.js";
 
 export type ApplyResult =
   | { ok: true; dsl: WorkflowDsl; created: Created; warnings: Issue[] }
@@ -54,7 +55,7 @@ export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Cat
 }
 
 export function withVersionBump(wf: Workflow, dsl: WorkflowDsl): Workflow {
-  const displayName = (dsl.metadata?.displayName as string | undefined) ?? wf.displayName;
+  const displayName = withPrefix((dsl.metadata?.displayName as string | undefined) ?? wf.displayName);
   const description = (dsl.metadata?.description as string | undefined) ?? wf.description;
   return {
     ...wf,

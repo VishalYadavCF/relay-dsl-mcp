@@ -60,7 +60,8 @@ export class ApiStore implements WorkflowStore {
     const body: any = await this.call("POST", `/agents`, { displayName, description });
     const created = body?.data?.id ? body.data : body;
     if (!created?.id) throw new StoreError(`POST /agents returned no id: ${JSON.stringify(body).slice(0, 300)}`);
-    const wf: Workflow = { id: String(created.id), displayName, description, dsl: dsl ?? emptyDsl(displayName, description) };
+    const base = dsl ?? emptyDsl(displayName, description);
+    const wf: Workflow = { id: String(created.id), displayName, description, dsl: { ...base, metadata: { ...(base.metadata ?? {}), displayName, description } } };
     await this.call("PUT", `/agents/${encodeURIComponent(wf.id)}`, { workflowUiDsl: wf.dsl });
     return wf;
   }
