@@ -1,0 +1,915 @@
+{
+  "info": {
+    "name": "relay-dsl \u2014 hpoc agents (arm A & arm B)",
+    "_postman_id": "b6f3c1a0-0000-4000-9000-relaydslarms",
+    "description": "Run the registered relay-dsl agents in hpoc and inspect what happened in each run and thread.\n\nFlow: pick an arm folder \u2192 **Start run** (saves runId/threadId) \u2192 use **Run inspection** / **Thread inspection** (they read {{runId}} / {{threadId}}, i.e. the last run started). Arm-specific ids are also kept as runIdA/runIdB/threadIdA/threadIdB.\n\nIdentity headers (x-caller-subject, x-namespace, x-tenant-ref) are added to every request by the collection pre-request script.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({ key: 'x-caller-subject', value: pm.collectionVariables.get('callerSubject') });",
+          "pm.request.headers.upsert({ key: 'x-namespace', value: pm.collectionVariables.get('namespace') });",
+          "pm.request.headers.upsert({ key: 'x-tenant-ref', value: pm.collectionVariables.get('tenantRef') });"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "callerSubject",
+      "value": "svc:demo-client"
+    },
+    {
+      "key": "namespace",
+      "value": "demo"
+    },
+    {
+      "key": "tenantRef",
+      "value": "merchant-1"
+    },
+    {
+      "key": "agentA",
+      "value": "relay-dsl-arm-a"
+    },
+    {
+      "key": "agentB",
+      "value": "relay-dsl-arm-b"
+    },
+    {
+      "key": "prompt",
+      "value": "Create a new workflow called cart_recovery. When a customer leaves items in their cart without paying, wait half an hour. If the cart is worth more than 2000 rupees, give them a call to remind them and email them the link to complete their order. For smaller carts just send the email. Also let my team know on Slack every time this happens."
+    },
+    {
+      "key": "followUpPrompt",
+      "value": "Actually make it wait one hour instead of half an hour."
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "threadId",
+      "value": ""
+    },
+    {
+      "key": "runIdA",
+      "value": ""
+    },
+    {
+      "key": "threadIdA",
+      "value": ""
+    },
+    {
+      "key": "runIdB",
+      "value": ""
+    },
+    {
+      "key": "threadIdB",
+      "value": ""
+    },
+    {
+      "key": "stepSeq",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Arm A \u2014 batched apply_operations",
+      "item": [
+        {
+          "name": "Start run (new thread) \u2014 arm A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}",
+                "runs"
+              ]
+            },
+            "description": "Runs the registered agent `{{agentA}}` on its current version. Only the prompt is sent; model, tools, policy and limits come from the registry. Saves runId/threadId (also runIdA/threadIdA).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"prompt\": \"{{prompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdA', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdA', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Continue same thread \u2014 arm A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}",
+                "runs"
+              ]
+            },
+            "description": "Next turn on the same thread (conversation continuity is per thread). Uses threadIdA from the previous run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threadId\": \"{{threadIdA}}\",\n  \"input\": {\n    \"prompt\": \"{{followUpPrompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdA', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdA', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start run pinned to a version \u2014 arm A",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}",
+                "runs"
+              ]
+            },
+            "description": "Pins an exact agent version (bypasses canary/shadow routing).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"input\": {\n    \"prompt\": \"{{prompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdA', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdA', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get agent \u2014 arm A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}"
+              ]
+            },
+            "description": "Registered agent with its current version."
+          }
+        },
+        {
+          "name": "List agent versions \u2014 arm A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}",
+                "versions"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Agent card (A2A) \u2014 arm A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentA}}/card",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentA}}",
+                "card"
+              ]
+            },
+            "description": "What an A2A orchestrator discovers."
+          }
+        },
+        {
+          "name": "List runs of this agent \u2014 arm A",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs?agent={{agentA}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs"
+              ],
+              "query": [
+                {
+                  "key": "agent",
+                  "value": "{{agentA}}"
+                }
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Arm B \u2014 one tool per operation",
+      "item": [
+        {
+          "name": "Start run (new thread) \u2014 arm B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}",
+                "runs"
+              ]
+            },
+            "description": "Runs the registered agent `{{agentB}}` on its current version. Only the prompt is sent; model, tools, policy and limits come from the registry. Saves runId/threadId (also runIdB/threadIdB).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input\": {\n    \"prompt\": \"{{prompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdB', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdB', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Continue same thread \u2014 arm B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}",
+                "runs"
+              ]
+            },
+            "description": "Next turn on the same thread (conversation continuity is per thread). Uses threadIdB from the previous run.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threadId\": \"{{threadIdB}}\",\n  \"input\": {\n    \"prompt\": \"{{followUpPrompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdB', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdB', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start run pinned to a version \u2014 arm B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}",
+                "runs"
+              ]
+            },
+            "description": "Pins an exact agent version (bypasses canary/shadow routing).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"input\": {\n    \"prompt\": \"{{prompt}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.runId) { pm.collectionVariables.set('runId', j.runId); pm.collectionVariables.set('runIdB', j.runId); }",
+                  "const t = j.threadId || (j.run && j.run.threadId);",
+                  "if (t) { pm.collectionVariables.set('threadId', t); pm.collectionVariables.set('threadIdB', t); }",
+                  "pm.test('run accepted', () => pm.expect(j.runId).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get agent \u2014 arm B",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}"
+              ]
+            },
+            "description": "Registered agent with its current version."
+          }
+        },
+        {
+          "name": "List agent versions \u2014 arm B",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}",
+                "versions"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Agent card (A2A) \u2014 arm B",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/agents/{{agentB}}/card",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "agents",
+                "{{agentB}}",
+                "card"
+              ]
+            },
+            "description": "What an A2A orchestrator discovers."
+          }
+        },
+        {
+          "name": "List runs of this agent \u2014 arm B",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs?agent={{agentB}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs"
+              ],
+              "query": [
+                {
+                  "key": "agent",
+                  "value": "{{agentB}}"
+                }
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Run inspection (uses {{runId}})",
+      "item": [
+        {
+          "name": "Get run (status + final reply)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}"
+              ]
+            },
+            "description": "status: queued|running|tool_execution|checkpointed|waiting|completed|failed|cancelled|dead_letter. Final answer in output.text."
+          }
+        },
+        {
+          "name": "Steps (model calls + tool calls)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/steps",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "steps"
+              ]
+            },
+            "description": "Model steps include output.toolCalls."
+          }
+        },
+        {
+          "name": "One step (full input/output)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/steps/{{stepSeq}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "steps",
+                "{{stepSeq}}"
+              ]
+            },
+            "description": "Set stepSeq. Tool steps show input.toolRef + input.args."
+          }
+        },
+        {
+          "name": "Tool invocations (args, status, response)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/tool-invocations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "tool-invocations"
+              ]
+            },
+            "description": "Every MCP tool call with request args, status (failed for MCP isError / mcp_tool_error) and response."
+          }
+        },
+        {
+          "name": "Usage (tokens / cost)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/usage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "usage"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Event history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/events/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "events",
+                "history"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Interactions (approvals / questions)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/interactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "interactions"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Checkpoints",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/checkpoints",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "checkpoints"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Lineage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/lineage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "lineage"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancel run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs/{{runId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs",
+                "{{runId}}",
+                "cancel"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Thread inspection (uses {{threadId}})",
+      "item": [
+        {
+          "name": "Get thread",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/threads/{{threadId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "threads",
+                "{{threadId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Runs on thread",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/threads/{{threadId}}/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "threads",
+                "{{threadId}}",
+                "runs"
+              ]
+            },
+            "description": "Every turn (run) on this thread, across arms/agents."
+          }
+        },
+        {
+          "name": "Thread transcript (delivered messages)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/threads/{{threadId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "threads",
+                "{{threadId}}",
+                "messages"
+              ]
+            },
+            "description": "Only delivered content; failed runs contribute nothing."
+          }
+        },
+        {
+          "name": "List runs filtered by thread",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/runs?threadId={{threadId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "runs"
+              ],
+              "query": [
+                {
+                  "key": "threadId",
+                  "value": "{{threadId}}"
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "List threads",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/threads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "threads"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Archive thread",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/threads/{{threadId}}/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "threads",
+                "{{threadId}}",
+                "archive"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
