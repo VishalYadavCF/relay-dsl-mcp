@@ -38,6 +38,8 @@ export function armSpec(arm: Arm) {
     responseSchema: null,
     policyRef: EVAL_POLICY,
     execution: { limits: { maxSteps: MAX_STEPS } },
+    // Chat-style drafter: each turn on a thread sees the thread's recent delivered messages.
+    thread: { history: "transcript", maxMessages: 20, maxChars: 8000 },
   };
 }
 
