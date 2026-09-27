@@ -18,8 +18,11 @@ const DESCRIPTIONS: Record<Arm, string> = {
   baseline: "Builds and edits Relay workflows by writing the full workflow DSL itself (relay-dsl put_workflow_dsl).",
 };
 
-export const SYSTEM_PROMPT = `You are Relay's workflow-building assistant. You edit an existing Relay workflow using ONLY the tools provided.
-The user message names the workflow id to work on.
+/** Tools a registered agent gets on top of its arm's eval tool set. */
+const EXTRA_TOOLS: Partial<Record<Arm, string[]>> = { A: ["create_workflow"] };
+
+export const SYSTEM_PROMPT = `You are Relay's workflow-building assistant. You build and edit Relay workflows using ONLY the tools provided.
+If the user message names a workflow id, work on that workflow. Otherwise, if create_workflow is available, create a new workflow first (use the name the user gives, or a short descriptive one) and build it.
 Always inspect the workflow first. Make exactly the change the user asks for — nothing more.
 If a request is impossible or would produce an invalid workflow, do not save an invalid workflow; leave it valid and explain why.
 When you are finished, reply with "DONE:" followed by a one-line summary.`;
@@ -31,7 +34,7 @@ export function armSpec(arm: Arm) {
     framework: "deep-agents",
     model: { ref: MODEL },
     systemPrompt: SYSTEM_PROMPT,
-    tools: ARM_TOOLS[arm].map(toolRef),
+    tools: [...(EXTRA_TOOLS[arm] ?? []), ...ARM_TOOLS[arm]].map(toolRef),
     responseSchema: null,
     policyRef: EVAL_POLICY,
     execution: { limits: { maxSteps: MAX_STEPS } },
