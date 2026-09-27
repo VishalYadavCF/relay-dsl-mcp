@@ -27,7 +27,7 @@ Always inspect the workflow first. Make exactly the change the user asks for —
 If a request is impossible or would produce an invalid workflow, do not save an invalid workflow; leave it valid and explain why.
 When you are finished, reply with "DONE:" followed by a one-line summary.`;
 
-export const MAX_STEPS = 30;
+export const MAX_STEPS = 300;
 
 export function armSpec(arm: Arm) {
   return {
