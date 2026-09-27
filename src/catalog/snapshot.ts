@@ -137,7 +137,7 @@ const eventTrigger = (
       conditionLogic: { type: "array", description: "Logical operators between conditions, e.g. ['and']" },
     },
   },
-  outputs: "The event payload: ${<triggerNodeId>.output.data.<path>} (e.g. ${node_1.output.data.order.order_id})",
+  outputs: "The event payload: ${<triggerNodeId>.output.<path>} — call get_trigger_payload for the exact fields.",
   trigger: {
     eventData: { status: "active", category: "cat_event_based", event_id: eventId, event_type: eventType, description, display_name: displayName },
     triggerGroup: group,

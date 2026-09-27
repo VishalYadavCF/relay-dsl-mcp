@@ -7,6 +7,7 @@ import { applyOperations, withVersionBump } from "../engine.js";
 import { FlatOperationSchema, OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
 import { StoreError, WorkflowStore } from "../store/index.js";
 import { validate } from "../validate/validate.js";
+import { connectionsFor, triggerExamplePayload } from "../wfcd.js";
 import { nodeDetails, renderTree } from "../view/tree.js";
 
 const GUIDE =
@@ -103,6 +104,38 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
       annotations: { readOnlyHint: true },
     },
     async ({ ids }) => text({ nodeTypes: ids.map((id) => catalog.detail(id) ?? { id, error: "UNKNOWN_NODE_TYPE" }) }),
+  );
+
+  server.registerTool(
+    "get_trigger_payload",
+    {
+      description: "Example event payload of a trigger (JSON). Steps reference it as ${<triggerNodeId>.output.<path>}, e.g. ${node_1.output.data.email}.",
+      inputSchema: { triggerId: z.string().describe("Trigger id from list_node_types, e.g. event_abandoned_cart_001") },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ triggerId }) => {
+      try {
+        return { content: [{ type: "text" as const, text: JSON.stringify(await triggerExamplePayload(triggerId)) }] };
+      } catch (e) {
+        return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the trigger id." }] }, true);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_connections",
+    {
+      description: "Connection ids the merchant already has for ONE piece (e.g. slack, gmail). Pass one as connectionId in configure_node / insert_node config.",
+      inputSchema: { piece: z.string().describe("Piece name, e.g. slack, gmail, cashfree-payments (the part before the dot in a node type id)") },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ piece }) => {
+      try {
+        return text({ piece, connections: await connectionsFor(piece) });
+      } catch (e) {
+        return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the piece name." }] }, true);
+      }
+    },
   );
 
   server.registerTool(
@@ -214,10 +247,11 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
   );
 }
 
+const DRAFTING_TOOLS = ["get_trigger_payload", "list_connections"];
 export const ARM_TOOLS: Record<"A" | "B" | "baseline", string[]> = {
-  A: ["get_workflow", "list_node_types", "get_node_type", "validate_workflow", "apply_operations"],
-  B: ["get_workflow", "list_node_types", "get_node_type", "validate_workflow", ...OP_NAMES],
-  baseline: ["get_workflow", "list_node_types", "get_node_type", "put_workflow_dsl"],
+  A: ["get_workflow", "list_node_types", "get_node_type", ...DRAFTING_TOOLS, "validate_workflow", "apply_operations"],
+  B: ["get_workflow", "list_node_types", "get_node_type", ...DRAFTING_TOOLS, "validate_workflow", ...OP_NAMES],
+  baseline: ["get_workflow", "list_node_types", "get_node_type", ...DRAFTING_TOOLS, "put_workflow_dsl"],
 };
 
 export type { OpName };
