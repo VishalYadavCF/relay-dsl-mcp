@@ -9,7 +9,7 @@ export const HPOC = {
   token: process.env.HPOC_API_TOKEN,
 };
 
-export async function hpoc<T = any>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+export async function hpoc<T = any>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${HPOC.baseUrl}${path}`, {
     method,
     headers: {
@@ -48,9 +48,13 @@ export interface RunSummary {
   modelCalls: number;
 }
 
-export async function runAgent(spec: Record<string, unknown>, prompt: string, timeoutMs = 300_000): Promise<RunSummary> {
+/** Runs a registered agent by name (preferred) or, for one-off experiments, an inline spec. */
+export async function runAgent(agent: string | Record<string, unknown>, prompt: string, timeoutMs = 300_000): Promise<RunSummary> {
   const started = Date.now();
-  const created = await hpoc<{ runId: string }>("POST", "/v1/runs", { agent: spec, input: { prompt }, mode: "async", delivery: null });
+  const created =
+    typeof agent === "string"
+      ? await hpoc<{ runId: string }>("POST", `/v1/agents/${encodeURIComponent(agent)}/runs`, { input: { prompt } })
+      : await hpoc<{ runId: string }>("POST", "/v1/runs", { agent, input: { prompt }, mode: "async", delivery: null });
   const runId = created.runId;
   let run: any;
   while (true) {

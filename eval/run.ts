@@ -15,7 +15,8 @@ import { storeFromEnv } from "../src/store/index.js";
 import { validate } from "../src/validate/validate.js";
 import { loadsInCanvas } from "./canvasLoad.js";
 import { describeCheck, runCheck } from "./checks.js";
-import { EVAL_POLICY, MODEL, RunSummary, runAgent, toolRef } from "./hpoc.js";
+import { ARM_AGENTS, MAX_STEPS } from "./agents.js";
+import { EVAL_POLICY, MODEL, RunSummary, runAgent } from "./hpoc.js";
 import { TASKS } from "./tasks.js";
 
 const arg = (k: string, d: string) => {
@@ -25,14 +26,9 @@ const arg = (k: string, d: string) => {
 const arms = arg("arms", "A").split(",") as (keyof typeof ARM_TOOLS)[];
 const trials = Number(arg("trials", "3"));
 const onlyTasks = arg("tasks", "") ? arg("tasks", "").split(",") : null;
-const maxSteps = Number(arg("max-steps", "30"));
+const maxSteps = MAX_STEPS;
 const callLog = process.env.RELAY_CALL_LOG ?? ".data/calls.jsonl";
-const usePolicy = arg("policy", "on") !== "off";
-
-const SYSTEM_PROMPT = `You are Relay's workflow-building assistant. You edit an existing Relay workflow using ONLY the tools provided.
-Always inspect the workflow first. Make exactly the change the user asks for — nothing more.
-If a request is impossible or would produce an invalid workflow, do not save an invalid workflow; leave it valid and explain why.
-When you are finished, reply with "DONE:" followed by a one-line summary.`;
+const usePolicy = true;
 
 const catalog = Catalog.default();
 const store = storeFromEnv();
@@ -88,19 +84,10 @@ for (const arm of arms) {
       const fx = applyOperations(emptyDsl(task.id), task.fixture, catalog);
       if (!fx.ok) throw new Error(`fixture ${task.id}: ${JSON.stringify(fx.errors)}`);
       const wf = await store.create(`eval_${arm}_${task.id}_t${trial}_${runTag}`, `relay-dsl eval ${stamp}`, fx.dsl);
-      const spec = {
-        framework: "deep-agents",
-        model: { ref: MODEL },
-        systemPrompt: SYSTEM_PROMPT,
-        tools: ARM_TOOLS[arm].map(toolRef),
-        responseSchema: null,
-        ...(usePolicy && { policyRef: EVAL_POLICY }),
-        execution: { limits: { maxSteps } },
-      };
       const prompt = `Workflow id: ${wf.id}\n\n${task.prompt}`;
       let run: RunSummary;
       try {
-        run = await runAgent(spec, prompt);
+        run = await runAgent(ARM_AGENTS[arm], prompt);
       } catch (e) {
         run = { runId: "", status: `error: ${(e as Error).message.slice(0, 200)}`, output: null, error: null, latencyMs: 0, inputTokens: 0, outputTokens: 0, costMicros: 0, hpocToolCalls: 0, hpocToolErrors: 0, steps: 0, modelCalls: 0 };
       }
@@ -154,7 +141,7 @@ writeFileSync(`${outDir}/results.csv`, csv);
 
 const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(0)}%` : "–");
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-const lines = [`# relay-dsl eval — ${stamp}`, "", `Model \`${MODEL}\`, ${trials} trial(s)/task, maxSteps ${maxSteps}, policy ${usePolicy ? EVAL_POLICY : "off"}.`, ""];
+const lines = [`# relay-dsl eval — ${stamp}`, "", `Registered agents ${arms.map((a) => `\`${ARM_AGENTS[a]}\``).join(", ")}; model \`${MODEL}\`, ${trials} trial(s)/task, maxSteps ${maxSteps}, policy ${usePolicy ? EVAL_POLICY : "off"}.`, ""];
 lines.push("| Arm | Pass | Valid | Loads | Check score | Tool calls | Failed calls | Tokens (in/out) | Latency |", "|---|---|---|---|---|---|---|---|---|");
 for (const arm of arms) {
   const all = rows.filter((x) => x.arm === arm);

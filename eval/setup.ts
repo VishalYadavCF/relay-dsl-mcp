@@ -7,6 +7,7 @@
 //   npx tsx eval/setup.ts baseline
 
 import { ARM_TOOLS } from "../src/mcp/tools.js";
+import { ARM_AGENTS, armDescription, armSpec } from "./agents.js";
 import { EVAL_POLICY, HPOC, MCP_SERVER_NAME, hpoc } from "./hpoc.js";
 
 const MCP_URL = process.env.RELAY_MCP_URL ?? "http://127.0.0.1:3977/mcp";
@@ -52,4 +53,14 @@ await hpoc("POST", `/v1/policies/${EVAL_POLICY}/versions/${version}/approve`, {}
   if (!/already/i.test(e.message)) throw e;
 });
 console.log(`policy ${EVAL_POLICY}@${version} approved (denies ${DEEPAGENTS_BUILTINS.join(", ")})`);
+// Register (or publish a new version of) one agent per arm, exposed as an A2A peer for discovery.
+for (const arm of arms) {
+  const name = ARM_AGENTS[arm];
+  const spec = armSpec(arm);
+  const existing = await hpoc("GET", `/v1/agents/${name}`).catch(() => undefined);
+  const res: any = existing
+    ? await hpoc("PUT", `/v1/agents/${name}`, { agent: spec, exposeAsPeer: true })
+    : await hpoc("POST", "/v1/agents", { name, owner: HPOC.callerSubject, description: armDescription(arm), agent: spec, exposeAsPeer: true });
+  console.log(`agent ${name}: ${existing ? "updated" : "registered"} → version ${res.version ?? res.versionNumber ?? res.agentVersion?.version ?? JSON.stringify(res).slice(0, 120)}`);
+}
 console.log(`ready for arms: ${arms.join(", ")}`);
