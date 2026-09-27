@@ -60,6 +60,8 @@ interface Row {
   trial: number;
   workflowId: string;
   pass: boolean;
+  /** Model-provider / platform failure (e.g. 402 credits): the agent never really ran. Excluded from rates. */
+  infraError: boolean;
   valid: boolean;
   loads: boolean;
   checkScore: number;
@@ -119,7 +121,9 @@ for (const arm of arms) {
         trial,
         workflowId: wf.id,
         valid: v.errors.length === 0,
-        pass: v.errors.length === 0 && results.every((r) => r.ok),
+        // Only a run the agent actually finished can pass; an aborted run that left the fixture untouched is not a pass.
+        pass: run.status === "completed" && v.errors.length === 0 && results.every((r) => r.ok),
+        infraError: /GoogleGenerativeAI Error|Payment Required|credits are depleted|ECONNREFUSED|fetch failed|^error: hpoc/i.test(JSON.stringify(run.output ?? run.error ?? "") + " " + run.status),
         loads: loadsInCanvas(dsl).ok,
         checkScore: results.filter((r) => r.ok).length / results.length,
         failedChecks: results.filter((r) => !r.ok).map((r) => describeCheck(r.c)).join(" | "),
@@ -153,7 +157,9 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 const lines = [`# relay-dsl eval — ${stamp}`, "", `Model \`${MODEL}\`, ${trials} trial(s)/task, maxSteps ${maxSteps}, policy ${usePolicy ? EVAL_POLICY : "off"}.`, ""];
 lines.push("| Arm | Pass | Valid | Loads | Check score | Tool calls | Failed calls | Tokens (in/out) | Latency |", "|---|---|---|---|---|---|---|---|---|");
 for (const arm of arms) {
-  const r = rows.filter((x) => x.arm === arm);
+  const all = rows.filter((x) => x.arm === arm);
+  const r = all.filter((x) => !x.infraError);
+  if (all.length !== r.length) lines.push(`> ${arm}: ${all.length - r.length} run(s) excluded for infrastructure errors (re-run them).`);
   lines.push(
     `| ${arm} | ${r.filter((x) => x.pass).length}/${r.length} (${pct(r.filter((x) => x.pass).length, r.length)}) | ${pct(r.filter((x) => x.valid).length, r.length)} | ${pct(r.filter((x) => x.loads).length, r.length)} | ${(mean(r.map((x) => x.checkScore)) * 100).toFixed(0)}% | ${mean(r.map((x) => x.toolCalls)).toFixed(1)} | ${mean(r.map((x) => x.failedToolCalls)).toFixed(1)} | ${mean(r.map((x) => x.inputTokens)).toFixed(0)}/${mean(r.map((x) => x.outputTokens)).toFixed(0)} | ${(mean(r.map((x) => x.latencyMs)) / 1000).toFixed(1)}s |`,
   );
