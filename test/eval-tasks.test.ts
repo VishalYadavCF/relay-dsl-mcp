@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { emptyDsl } from "../src/dsl/types.js";
 import { applyOperations } from "../src/engine.js";
 import { Operation } from "../src/ops/schemas.js";
@@ -7,7 +7,7 @@ import { validate } from "../src/validate/validate.js";
 import { describeCheck, runCheck } from "../eval/checks.js";
 import { TASKS } from "../eval/tasks.js";
 
-const catalog = Catalog.default();
+const catalog = fixtureCatalog();
 const q = (s: string) => s;
 
 // Reference solutions: prove every task is solvable and every check is satisfiable.
@@ -30,7 +30,7 @@ const GOLD: Record<string, Operation[]> = {
     { op: "insert_node", nodeType: "slack.send_direct_message", anchor: { inBlock: { blockId: "node_3", branchId: "branch-rejected" } }, config: { userId: "U42", text: "Refund rejected" } },
   ],
   "b4-schedule": [
-    { op: "set_trigger", nodeType: "schedule-trigger", config: { cronExpression: "0 9 * * *" } },
+    { op: "set_trigger", nodeType: "event_scheduled_simple_001", config: { triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 } },
     { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_2" }, config: { receiver: "ops@acme.test", subject: "Daily digest", body: "See attached data" } },
   ],
   "b5-loop": [

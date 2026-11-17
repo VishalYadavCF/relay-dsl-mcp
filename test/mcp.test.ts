@@ -5,7 +5,7 @@ import { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { buildApp } from "../src/server.js";
 import { FileStore } from "../src/store/index.js";
 
@@ -14,7 +14,7 @@ let close: () => void;
 const store = new FileStore(mkdtempSync(join(tmpdir(), "relay-dsl-")));
 
 beforeAll(async () => {
-  const srv = buildApp(store, Catalog.default()).listen(0);
+  const srv = buildApp(store, fixtureCatalog()).listen(0);
   await new Promise((r) => srv.once("listening", r));
   url = new URL(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`);
   close = () => srv.close();

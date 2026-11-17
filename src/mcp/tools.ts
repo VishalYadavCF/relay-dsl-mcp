@@ -7,7 +7,7 @@ import { applyOperations, withVersionBump } from "../engine.js";
 import { FlatOperationSchema, OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
 import { StoreError, WorkflowStore } from "../store/index.js";
 import { validate } from "../validate/validate.js";
-import { connectionsFor, triggerExamplePayload } from "../wfcd.js";
+import type { WfcdClient } from "../wfcd.js";
 import { nodeDetails, renderTree } from "../view/tree.js";
 
 const GUIDE =
@@ -57,7 +57,7 @@ function logged(server: McpServer): McpServer["registerTool"] {
     })) as any;
 }
 
-export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Catalog) {
+export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Catalog, wfcd: WfcdClient) {
   const server = { registerTool: logged(mcp) };
   const view = (wf: Workflow) => renderTree(wf, validate(wf.dsl, catalog));
 
@@ -69,7 +69,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
       return storeFail(e);
     }
     const r = applyOperations(wf.dsl, ops, catalog);
-    if (!r.ok) return text({ ok: false, errors: r.errors, note: "Nothing was saved." }, true);
+    if (r.ok === false) return text({ ok: false, errors: r.errors, note: "Nothing was saved." }, true);
     const next = withVersionBump(wf, r.dsl);
     if (!dryRun) {
       try {
@@ -115,7 +115,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
     },
     async ({ triggerId }) => {
       try {
-        return { content: [{ type: "text" as const, text: JSON.stringify(await triggerExamplePayload(triggerId)) }] };
+        return { content: [{ type: "text" as const, text: JSON.stringify(await wfcd.triggerExamplePayload(triggerId)) }] };
       } catch (e) {
         return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the trigger id." }] }, true);
       }
@@ -131,7 +131,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
     },
     async ({ piece }) => {
       try {
-        return text({ piece, connections: await connectionsFor(piece) });
+        return text({ piece, connections: await wfcd.connectionsFor(piece) });
       } catch (e) {
         return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the piece name." }] }, true);
       }

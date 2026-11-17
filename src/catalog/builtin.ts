@@ -46,7 +46,7 @@ export const BUILTINS: CatalogEntry[] = [
     summary: "Declare workflow variables readable downstream as ${workflow.variables.<name>}",
     configSchema: {
       type: "object",
-      properties: { variables: { type: "object", description: "name → value (value may be a ${...} reference)", acceptsReference: true } },
+      properties: { variables: { type: "object", description: "name → TEXT value (may be a ${...} reference). Numbers and true/false are stored as text, e.g. 500 becomes \"500\"; objects and arrays are rejected, pass JSON as a quoted string.", acceptsReference: true } },
       required: ["variables"],
     },
     example: { variables: { customerEmail: "${node_1.output.data.customer_details.customer_email}" } },

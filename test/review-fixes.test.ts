@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { WorkflowDsl, emptyDsl } from "../src/dsl/types.js";
 import { applyOperations } from "../src/engine.js";
 import { Operation } from "../src/ops/schemas.js";
@@ -8,7 +8,7 @@ import { runCheck } from "../eval/checks.js";
 import { TASKS } from "../eval/tasks.js";
 
 // Regressions for the Codex review of 2026-09-26.
-const catalog = Catalog.default();
+const catalog = fixtureCatalog();
 const run = (dsl: WorkflowDsl, ops: Operation[]) => applyOperations(dsl, ops, catalog);
 const ok = (dsl: WorkflowDsl, ops: Operation[]) => {
   const r = run(dsl, ops);

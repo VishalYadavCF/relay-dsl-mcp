@@ -1,5 +1,4 @@
 import { BUILTINS } from "./builtin.js";
-import { PIECE_ACTIONS, TRIGGERS } from "./snapshot.js";
 import { CatalogEntry, ConfigSchema, truncate } from "./types.js";
 
 export class Catalog {
@@ -9,8 +8,14 @@ export class Catalog {
     for (const e of entries) this.byId.set(e.id, e);
   }
 
+  /** Built-in nodes only. Every trigger and piece action comes from the live catalog, see withLive. */
   static default() {
-    return new Catalog([...TRIGGERS, ...PIECE_ACTIONS, ...BUILTINS]);
+    return new Catalog([...BUILTINS]);
+  }
+
+  /** The full catalog for one request: the built-in nodes plus the triggers and piece actions loaded live. */
+  static withLive(liveEntries: CatalogEntry[]) {
+    return new Catalog([...liveEntries, ...BUILTINS]);
   }
 
   get(id: string) {

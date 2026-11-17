@@ -234,6 +234,8 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
       else {
         if (!Object.keys(v).length) w("MISSING_CONFIG", `Set-variable node ${n.id} declares no variables`);
         for (const k of Object.keys(v)) if (!SET_VAR_RE.test(k)) e("INVALID_CONFIG", `Variable '${k}' has an invalid name`);
+        // The canvas edits values as text; a non-string value crashes the node panel when it opens.
+        for (const [k, val] of Object.entries(v)) if (typeof val !== "string") e("INVALID_CONFIG", `Variable '${k}' of ${n.id} must be a string (found ${val === null ? "null" : Array.isArray(val) ? "array" : typeof val}); the editor cannot open non-text values`);
       }
       return;
     }
@@ -247,7 +249,11 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
       return;
     }
   }
-  if (isTrigger(n) && n.data.category === "cat_scheduled" && !n.data.parameters?.eventData?.cron_schedule?.cronExpression) {
-    w("MISSING_CONFIG", `Schedule trigger ${n.id} has no cronExpression`, "configure_node with cronExpression");
+  if (isTrigger(n) && n.data.category === "cat_scheduled") {
+    // Required schedule fields come from the live trigger definition, not a hardcoded list.
+    const required = catalog.resolve(n.data.id)?.configSchema.required ?? [];
+    const set = n.data.parameters?.eventData?.simple_schedule?.scheduleConfig ?? {};
+    const missing = required.filter((k) => set[k] === undefined || set[k] === "");
+    if (missing.length) w("MISSING_CONFIG", `Schedule trigger ${n.id} is missing: ${missing.join(", ")}`, `configure_node with ${missing.join(", ")}`);
   }
 }

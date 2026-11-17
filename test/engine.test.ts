@@ -1,13 +1,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { parse } from "../src/dsl/graph.js";
 import { WorkflowDsl, emptyDsl } from "../src/dsl/types.js";
 import { applyOperations } from "../src/engine.js";
 import { Operation } from "../src/ops/schemas.js";
 import { validate } from "../src/validate/validate.js";
 
-const catalog = Catalog.default();
+const catalog = fixtureCatalog();
 const ok = (dsl: WorkflowDsl, ops: Operation[]) => {
   const r = applyOperations(dsl, ops, catalog);
   if (!r.ok) throw new Error(JSON.stringify(r.errors, null, 2));
@@ -45,7 +45,7 @@ describe("linear building", () => {
   it("rejects unknown node types and wrong operations", () => {
     expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "nope", anchor: { after: "start" } }])[0].code).toBe("UNKNOWN_NODE_TYPE");
     expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "router", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
-    expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "schedule-trigger", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
+    expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "event_scheduled_simple_001", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
   });
 
   it("blocks network APIs in code nodes", () => {
@@ -145,9 +145,9 @@ describe("approval", () => {
 
 describe("schedule trigger", () => {
   it("adds a Data Fetcher and removes it when switching away", () => {
-    let d = ok(emptyDsl("t"), [{ op: "set_trigger", nodeType: "schedule-trigger", config: { cronExpression: "0 9 * * *" } }]).dsl;
+    let d = ok(emptyDsl("t"), [{ op: "set_trigger", nodeType: "event_scheduled_simple_001", config: { triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 } }]).dsl;
     expect(node(d, "node_2").type).toBe("data_fetcher.node");
-    expect(node(d, "node_1").data.parameters?.eventData?.cron_schedule?.cronExpression).toBe("0 9 * * *");
+    expect(node(d, "node_1").data.parameters?.eventData?.simple_schedule?.scheduleConfig).toEqual({ triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 });
     d = ok(d, [{ op: "insert_node", nodeType: "wait-node", anchor: { after: "node_2" } }, TRIGGER]).dsl;
     expect(d.nodes.some((n) => n.type === "data_fetcher.node")).toBe(false);
     expect(next(d, "node_1")).toEqual(["node_3"]);

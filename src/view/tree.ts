@@ -85,7 +85,7 @@ export function nodeDetails(wf: Workflow, ids: string[]) {
     const ei = n.executionInfo ?? {};
     let config: unknown;
     if (ei.plugin) config = { ...(ei.config ?? {}), connectionId: ei.auth?.connectionId ?? null };
-    else if (n.type === NodeType.TRIGGER) config = { conditions: n.data.parameters?.conditions ?? [], conditionLogic: n.data.parameters?.conditionLogic ?? [], cronExpression: n.data.parameters?.eventData?.cron_schedule?.cronExpression };
+    else if (n.type === NodeType.TRIGGER) config = { conditions: n.data.parameters?.conditions ?? [], conditionLogic: n.data.parameters?.conditionLogic ?? [], schedule: n.data.parameters?.eventData?.simple_schedule?.scheduleConfig };
     else if (n.data.id === "code-node") config = { code: ei.config?.sourceCode?.code, arguments: ei.config?.arguments };
     else if (ei.config) config = ei.config;
     else config = ei;

@@ -73,11 +73,12 @@ export const TASKS: EvalTask[] = [
   {
     id: "b4-schedule",
     group: "build",
-    prompt: "Every day at 9am (cron 0 9 * * *), send an email digest with Gmail to ops@acme.test with subject 'Daily digest' and body 'See attached data'.",
+    prompt: "Every day at 9am, send an email digest with Gmail to ops@acme.test with subject 'Daily digest' and body 'See attached data'.",
     fixture: [],
     checks: [
-      { kind: "count", match: { role: "trigger", nodeType: "schedule-trigger" }, n: 1 },
-      { kind: "field", match: { role: "trigger" }, path: "cron", pattern: "^0 9 \\* \\* \\*$", label: "cron 0 9 * * *" },
+      { kind: "count", match: { role: "trigger", nodeType: "event_scheduled_simple_001" }, n: 1 },
+      { kind: "field", match: { role: "trigger" }, path: "schedule.triggerInterval", pattern: "^Days$", label: "runs every day" },
+      { kind: "field", match: { role: "trigger" }, path: "schedule.triggerAtHour", pattern: "^9$", label: "at 9am" },
       { kind: "sequence", path: [{ role: "trigger" }, { role: "data_fetcher" }, gmail], label: "trigger → data fetcher → gmail" },
       { kind: "count", match: { role: "data_fetcher" }, n: 1 },
     ],
@@ -174,7 +175,7 @@ export const TASKS: EvalTask[] = [
     group: "edit",
     prompt: "Change this workflow so it runs whenever a payment succeeds instead of on a schedule. Keep the email step.",
     fixture: [
-      { op: "set_trigger", nodeType: "schedule-trigger", config: { cronExpression: "0 9 * * *" } },
+      { op: "set_trigger", nodeType: "event_scheduled_simple_001", config: { triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 } },
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { before: "end" }, config: { receiver: "ops@acme.test", subject: "Digest", body: "Hi" } },
     ],
     checks: [

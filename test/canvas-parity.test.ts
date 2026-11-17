@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { DslNode, emptyDsl } from "../src/dsl/types.js";
 import { applyOperations } from "../src/engine.js";
 import { validate } from "../src/validate/validate.js";
 
 // Workflow 28001 was built by hand in the Relay canvas on gamma (2026-09-27).
 const canvas = JSON.parse(readFileSync(new URL("./fixtures/canvas/manual-28001.json", import.meta.url), "utf8"));
-const catalog = Catalog.default();
+const catalog = fixtureCatalog();
 
 const shape = (n: DslNode) => ({
   type: n.type,
