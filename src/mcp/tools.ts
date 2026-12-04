@@ -7,7 +7,7 @@ import { applyOperations, withVersionBump } from "../engine.js";
 import { FlatOperationSchema, OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
 import { StoreError, WorkflowStore } from "../store/index.js";
 import { validate } from "../validate/validate.js";
-import { connectionsFor, triggerExamplePayload } from "../wfcd.js";
+import type { WfcdClient } from "../wfcd.js";
 import { nodeDetails, renderTree } from "../view/tree.js";
 
 const GUIDE =
@@ -57,7 +57,7 @@ function logged(server: McpServer): McpServer["registerTool"] {
     })) as any;
 }
 
-export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Catalog) {
+export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Catalog, wfcd: WfcdClient) {
   const server = { registerTool: logged(mcp) };
   const view = (wf: Workflow) => renderTree(wf, validate(wf.dsl, catalog));
 
@@ -69,7 +69,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
       return storeFail(e);
     }
     const r = applyOperations(wf.dsl, ops, catalog);
-    if (!r.ok) return text({ ok: false, errors: r.errors, note: "Nothing was saved." }, true);
+    if (r.ok === false) return text({ ok: false, errors: r.errors, note: "Nothing was saved." }, true);
     const next = withVersionBump(wf, r.dsl);
     if (!dryRun) {
       try {
@@ -115,7 +115,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
     },
     async ({ triggerId }) => {
       try {
-        return { content: [{ type: "text" as const, text: JSON.stringify(await triggerExamplePayload(triggerId)) }] };
+        return { content: [{ type: "text" as const, text: JSON.stringify(await wfcd.triggerExamplePayload(triggerId)) }] };
       } catch (e) {
         return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the trigger id." }] }, true);
       }
@@ -125,13 +125,13 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
   server.registerTool(
     "list_connections",
     {
-      description: "Connection ids the merchant already has for ONE piece (e.g. slack, gmail). Pass one as connectionId in configure_node / insert_node config.",
+      description: "Connection ids the merchant already has for ONE piece (e.g. slack, gmail), as strings ({ id: \"20\", name }). Pass one as connectionId in configure_node / insert_node config.",
       inputSchema: { piece: z.string().describe("Piece name, e.g. slack, gmail, cashfree-payments (the part before the dot in a node type id)") },
       annotations: { readOnlyHint: true },
     },
     async ({ piece }) => {
       try {
-        return text({ piece, connections: await connectionsFor(piece) });
+        return text({ piece, connections: await wfcd.connectionsFor(piece) });
       } catch (e) {
         return text({ ok: false, errors: [{ code: "STORE_ERROR", message: String((e as Error).message), hint: "Check the piece name." }] }, true);
       }
@@ -174,6 +174,42 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
   );
 
   server.registerTool(
+    "export_workflow",
+    {
+      description: "Export the complete saved workflowUiDsl, including nodes, edges and executionInfo, for reusable test fixtures. Does not modify or execute the workflow.",
+      inputSchema: { workflowId: z.string() },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    async ({ workflowId }) => {
+      try {
+        const wf = await load(store, workflowId);
+        return text({ ok: true, workflowId: wf.id, displayName: wf.displayName, workflowUiDsl: wf.dsl });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_workflow",
+    {
+      description: "Delete exactly one workflow belonging to the configured merchant. Use only for workflows the user authorized deleting, such as temporary test fixtures. Does not publish or execute workflows.",
+      inputSchema: { workflowId: z.string() },
+      annotations: { destructiveHint: true },
+    },
+    async ({ workflowId }) => {
+      try {
+        // Resolve through the same merchant-bound store before deleting; never accept a URL.
+        const wf = await load(store, workflowId);
+        await store.delete(wf.id);
+        return text({ ok: true, workflowId: wf.id, deleted: true });
+      } catch (e) {
+        return storeFail(e);
+      }
+    },
+  );
+
+  server.registerTool(
     "create_workflow",
     {
       description: "Create a new, empty workflow (start → end) and return its id.",
@@ -196,7 +232,7 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
     {
       description:
         `Apply an ordered list of workflow edits atomically: either all succeed and the workflow is saved, or nothing changes and errors are returned (with opIndex). ${GUIDE} ` +
-        `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}); extra nodes it creates are "$name.<key>" as listed in the result's created map (e.g. "$r.merge" after add_router, "$l.loopEnd" after add_loop). Operations:\n${opList}`,
+        `Give an operation "as": "name" and refer to the node it creates as "$name" in later operations (also inside references: \${$name.output...}); extra nodes it creates are "$name.<key>" as listed in the result's created map (e.g. "$r.merge" after add_router, "$l.loopEnd" after add_loop); the created map also lists a router's branch ids ("$r.branches": ["branch-1", "default"]). Operations:\n${opList}`,
       inputSchema: {
         workflowId: z.string(),
         operations: z.array(FlatOperationSchema).min(1).describe("Ordered operations; each item sets `op` plus that operation's fields"),

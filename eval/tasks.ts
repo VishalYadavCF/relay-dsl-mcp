@@ -38,7 +38,7 @@ export const TASKS: EvalTask[] = [
       { kind: "field", match: gmail, path: "receiver", pattern: "finance@acme\\.test", label: "gmail receiver" },
       { kind: "field", match: gmail, path: "body", pattern: "\\$\\{node_\\d+\\.output\\.data\\.order\\.order_id\\}", label: "body references order id" },
       { kind: "field", match: code, path: "config", pattern: "order_amount", label: "code receives the order amount" },
-      { kind: "field", match: code, path: "config.sourceCode.code", pattern: "\\*\\s*100|100\\s*\\*", label: "code multiplies by 100" },
+      { kind: "field", match: code, path: "config.code", pattern: "\\*\\s*100|100\\s*\\*", label: "code multiplies by 100" },
       { kind: "count", match: { role: "piece" }, n: 1 },
     ],
   },
@@ -73,11 +73,12 @@ export const TASKS: EvalTask[] = [
   {
     id: "b4-schedule",
     group: "build",
-    prompt: "Every day at 9am (cron 0 9 * * *), send an email digest with Gmail to ops@acme.test with subject 'Daily digest' and body 'See attached data'.",
+    prompt: "Every day at 9am, send an email digest with Gmail to ops@acme.test with subject 'Daily digest' and body 'See attached data'.",
     fixture: [],
     checks: [
-      { kind: "count", match: { role: "trigger", nodeType: "schedule-trigger" }, n: 1 },
-      { kind: "field", match: { role: "trigger" }, path: "cron", pattern: "^0 9 \\* \\* \\*$", label: "cron 0 9 * * *" },
+      { kind: "count", match: { role: "trigger", nodeType: "event_scheduled_simple_001" }, n: 1 },
+      { kind: "field", match: { role: "trigger" }, path: "schedule.triggerInterval", pattern: "^Days$", label: "runs every day" },
+      { kind: "field", match: { role: "trigger" }, path: "schedule.triggerAtHour", pattern: "^9$", label: "at 9am" },
       { kind: "sequence", path: [{ role: "trigger" }, { role: "data_fetcher" }, gmail], label: "trigger → data fetcher → gmail" },
       { kind: "count", match: { role: "data_fetcher" }, n: 1 },
     ],
@@ -133,7 +134,7 @@ export const TASKS: EvalTask[] = [
       highRouter("${node_1.output.data.order.order_amount}", 1000),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
       { op: "insert_node", nodeType: "slack.send_direct_message", anchor: { inBlock: { blockId: "$r", branchId: "default" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "count", match: { role: "router" }, n: 0 },
@@ -174,7 +175,7 @@ export const TASKS: EvalTask[] = [
     group: "edit",
     prompt: "Change this workflow so it runs whenever a payment succeeds instead of on a schedule. Keep the email step.",
     fixture: [
-      { op: "set_trigger", nodeType: "schedule-trigger", config: { cronExpression: "0 9 * * *" } },
+      { op: "set_trigger", nodeType: "event_scheduled_simple_001", config: { triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 } },
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { before: "end" }, config: { receiver: "ops@acme.test", subject: "Digest", body: "Hi" } },
     ],
     checks: [
@@ -192,7 +193,7 @@ export const TASKS: EvalTask[] = [
       { op: "set_trigger", nodeType: REFUND },
       highRouter(),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "inBranch", match: { role: "branch_end" }, branchName: "otherwise", label: "Otherwise ends" },
@@ -244,7 +245,7 @@ export const TASKS: EvalTask[] = [
       { op: "set_trigger", nodeType: PAY },
       highRouter("${node_1.output.data.order.order_amount}", 1000),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "count", match: { role: "router" }, n: 1, label: "router kept" },
@@ -258,7 +259,7 @@ export const TASKS: EvalTask[] = [
     fixture: [
       { op: "set_trigger", nodeType: PAY },
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_1" }, config: { receiver: "a@acme.test", subject: "Hi", body: "Hello" } },
-      { op: "insert_node", nodeType: "code-node", anchor: { after: "node_2" }, config: { code: "export const code = (i) => ({ codeResult: 1 });" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_2" }, config: { code: "export async function code(inputs) { return { codeResult: 1 }; }" } },
     ],
     checks: [
       { kind: "count", match: gmail, n: 1 },

@@ -3,7 +3,7 @@ import { DslNode, NodeId, NodeType, WorkflowDsl } from "../src/dsl/types.js";
 
 export interface Matcher {
   role?: "trigger" | "router" | "loop" | "merge" | "loop_end" | "data_fetcher" | "code" | "prompt" | "set_variable" | "wait" | "piece" | "branch_end";
-  /** Catalog id: piece "gmail.send_email", trigger "event_…", "schedule-trigger". */
+  /** Catalog id: piece "gmail.send_email", trigger "event_…" (a schedule is "event_scheduled_simple_001"). */
   nodeType?: string;
   name?: string;
 }
@@ -27,6 +27,8 @@ export function roleOf(n: DslNode): Matcher["role"] {
   if (isMerge(n)) return "merge";
   if (isBranchEnd(n)) return "branch_end";
   if (n.type === NodeType.DATA_FETCHER) return "data_fetcher";
+  // A code step is the code.run_code piece action (an existing canvas code node, data.id code-node, counts too).
+  if (n.executionInfo?.plugin?.id === "code" && n.executionInfo?.actionName === "run_code") return "code";
   if (n.executionInfo?.plugin || n.type === NodeType.ACTION) return "piece";
   return ({ [NodeId.CODE]: "code", [NodeId.PROMPT]: "prompt", [NodeId.SET_VARIABLE]: "set_variable", [NodeId.WAIT]: "wait" } as Record<string, Matcher["role"]>)[n.data?.id];
 }
@@ -49,13 +51,13 @@ export function fieldValue(n: DslNode, path: string): string {
     parameters: params,
     items: ei.items,
     conditions: ei.conditions ?? params.conditions,
-    cron: params.eventData?.cron_schedule?.cronExpression,
+    schedule: params.eventData?.simple_schedule?.scheduleConfig,
     auth: ei.auth,
   };
   const [root, ...rest] = path.split(".");
   let v: any = root in roots ? roots[root] : (ei.config ?? {})[root] ?? params[root];
   for (const k of rest) v = v?.[k];
-  return typeof v === "string" ? v : JSON.stringify(v ?? "");
+  return typeof v === "string" ? v : typeof v === "number" ? String(v) : JSON.stringify(v ?? "");
 }
 
 interface Ctx {

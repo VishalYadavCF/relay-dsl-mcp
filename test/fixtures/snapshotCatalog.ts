@@ -1,7 +1,11 @@
-import { CatalogEntry, ConfigSchema, PieceBuild } from "./types.js";
+import { Catalog } from "../../src/catalog/catalog.js";
+import { toEntry, toTriggerEntry } from "../../src/catalog/live.js";
+import { CatalogEntry, ConfigSchema, PieceBuild } from "../../src/catalog/types.js";
 
+// TEST FIXTURE ONLY. The server never uses this list: it loads triggers and piece actions live from workflowsvc
+// (src/catalog/live.ts). It stays here so the engine and validation tests run offline against known pieces.
+//
 // Seeded from commonwebapp origin/master@77c234aa2 src/templates/*.json (real saved workflows).
-// Re-record from the live catalog API with `npm run catalog:record` once the QA backend is reachable.
 
 const ref = (description: string) => ({ type: "string" as const, description, acceptsReference: true });
 
@@ -116,6 +120,30 @@ export const PIECE_ACTIONS: CatalogEntry[] = [
     { type: "object", properties: {}, additionalProperties: true },
     true,
   ),
+  // Built exactly as the live loader builds it, from the props ap-executor serves for code.run_code
+  // (GET /wfcd/v1/node-catalog/nodes/code/actions on the local stack, 2026-11-17). The piece declares no auth.
+  toEntry(
+    { name: "code", displayName: "Code", version: "0.1.0", logoUrl: "" },
+    {
+      name: "run_code",
+      displayName: "Run code",
+      description: "Runs a small JavaScript or TypeScript calculation on the given inputs and returns its result. Computation only: no network, files, environment, timers or console output.",
+      requireAuth: true,
+      props: {
+        code: {
+          displayName: "Code",
+          description: "Export an async function named `code` that receives the inputs object and returns a JSON value. At most 32 KB. Network, files, processes, modules, timers, eval and the console are not available; console calls do nothing.",
+          type: "LONG_TEXT",
+          required: true,
+          defaultValue: "export const code = async (inputs) => {\n  return { total: inputs.items.reduce((sum, item) => sum + item.price, 0) };\n};",
+        },
+        inputs: { displayName: "Inputs", description: "A JSON object passed to your function. At most 256 KB.", type: "JSON", required: false, defaultValue: {} },
+        language: { displayName: "Language", description: "TypeScript types are removed before running; they are not checked.", type: "STATIC_DROPDOWN", required: false, defaultValue: "javascript" },
+        timeoutMs: { displayName: "Time limit (ms)", description: "From 100 to 5000. The run is stopped when it is reached. Default 5000.", type: "NUMBER", required: false, defaultValue: 5000 },
+      },
+    },
+    false,
+  ),
 ];
 
 const eventTrigger = (
@@ -159,23 +187,19 @@ export const TRIGGERS: CatalogEntry[] = [
     display_name: "One Click Checkout",
   }),
   eventTrigger("event_payment_form_order_001", "Payment Form Order Paid", "PAYMENT_FORM_ORDER_WEBHOOK", "Runs when an order from a payment form is paid — send invoices, fulfil orders, or push customer data to your CRM", PAYMENT_GROUP),
-  {
-    id: "schedule-trigger",
-    name: "Schedule",
-    kind: "trigger",
-    category: "cat_scheduled",
-    summary: "Runs on a cron schedule; a Data Fetcher step is added automatically",
-    configSchema: {
-      type: "object",
-      properties: { cronExpression: { type: "string", description: "Cron expression, e.g. '0 9 * * *'" } },
-      required: ["cronExpression"],
-    },
-    structuralNote: "Adds a Data Fetcher node directly after the trigger; switching to another trigger removes it.",
-    approximate: true,
-    trigger: {
-      eventData: { status: "active", category: "cat_scheduled", event_id: "schedule-trigger", event_type: "SCHEDULED", display_name: "Schedule", description: "Runs on a schedule" },
-      category: "cat_scheduled",
-      description: "Runs on a schedule",
-    },
-  },
+  // Built exactly as the live loader builds it, from the fields workflowsvc serves for this event.
+  toTriggerEntry(
+    { category_id: "cat_scheduled" },
+    { group_id: "group_scheduled_001", name: "scheduled", display_name: "Scheduled", icon: "clock" },
+    { event_id: "event_scheduled_simple_001", event_type: "SCHEDULED_SIMPLE", display_name: "Simple Schedule", status: "active" },
+    [
+      { field_path: "scheduleConfig.triggerInterval", data_type: "dropdown", values: ["Days", "Weeks", "Months"], required: true, field_name: "Trigger Interval" },
+      { field_path: "scheduleConfig.intervalValue", data_type: "integer", values: null, required: true, field_name: "Interval Value" },
+      { field_path: "scheduleConfig.triggerAtHour", data_type: "integer", values: null, required: false, field_name: "Trigger at Hour (0-23)" },
+      { field_path: "scheduleConfig.triggerAtMinute", data_type: "integer", values: null, required: false, field_name: "Trigger at Minute (0-59)" },
+    ],
+  ),
 ];
+
+/** Built-ins plus this fixture's triggers and piece actions, the same shape the server builds from the live catalog. */
+export const fixtureCatalog = () => Catalog.withLive([...TRIGGERS, ...PIECE_ACTIONS]);

@@ -1,4 +1,5 @@
-import { Catalog, checkConfig } from "../catalog/catalog.js";
+import { RETIRED_NODE_TYPES, RUN_CODE_ID } from "../catalog/builtin.js";
+import { Catalog } from "../catalog/catalog.js";
 import { CatalogEntry } from "../catalog/types.js";
 import {
   Graph,
@@ -37,7 +38,8 @@ import { OpError } from "./errors.js";
 import { Anchor, BranchInput, ParsedOperation } from "./schemas.js";
 import { configureNode } from "./configure.js";
 
-export type Created = Record<string, string>;
+/** Ids an operation created: node ids (strings, usable as "$alias" / "$alias.key") and lists such as branch ids. */
+export type Created = Record<string, string | string[]>;
 
 interface Fragment {
   nodes: DslNode[];
@@ -99,6 +101,16 @@ export class Editor {
   }
 
   private entryOrThrow(nodeType: string): CatalogEntry {
+    const replacement = RETIRED_NODE_TYPES[nodeType];
+    if (replacement) {
+      // Not aliased: the canvas code node takes { code, arguments } with a sync `code(input)`, run_code takes
+      // { code, inputs } with `async function code(inputs)`, so silently swapping types would build broken code.
+      throw new OpError(
+        "UNSUPPORTED_NODE_TYPE",
+        `'${nodeType}' (the canvas code node) is not offered; code steps use '${replacement}'`,
+        `Insert nodeType "${replacement}" with config { code: "export async function code(inputs) { return { ... }; }", inputs: { name: "\${node_1.output...}" } }. Call get_node_type({ ids: ["${replacement}"] }) for its contract.`,
+      );
+    }
     const e = this.catalog.resolve(nodeType);
     if (!e) throw new OpError("UNKNOWN_NODE_TYPE", `Unknown node type '${nodeType}'`, "Call list_node_types to find a valid id.");
     return e;
@@ -248,7 +260,7 @@ export class Editor {
     this.insertFragment(edge, { nodes: [node, router, merge], edges: [], entry: id, exit: mergeId });
     this.addEdge(id, routerId);
     for (const b of branches) this.addEdge(routerId, mergeId, branchHandle(routerId, b.id));
-    return { node: id, approvalRouter: routerId, merge: mergeId };
+    return { node: id, approvalRouter: routerId, merge: mergeId, approvalBranches: branches.map((b) => b.id) };
   }
 
   addRouter(anchor: Anchor, name?: string, branches?: BranchInput[], executionType?: string): Created {
@@ -275,14 +287,14 @@ export class Editor {
     const merge = convergenceNode(mergeId, routerId, false);
     this.insertFragment(edge, { nodes: [router, merge], edges: [], entry: routerId, exit: mergeId });
     for (const b of brs) this.addEdge(routerId, mergeId, branchHandle(routerId, b.id));
-    return { router: routerId, merge: mergeId };
+    return { router: routerId, merge: mergeId, branches: brs.map((b) => b.id) };
   }
 
   addLoop(anchor: Anchor, items: string, loopType?: string, name?: string): Created {
     const edge = this.resolveAnchor(anchor);
     const chain = this.chainOfEdge(this.parsed(), edge);
     const outer = chain.find((s) => s.blockType === "loop");
-    if (outer) throw new OpError("NESTED_LOOP", `A loop cannot be placed inside loop ${outer.blockId}`, "Loops cannot be nested at any depth. Put the loop outside, or restructure the inner work (e.g. a code-node that iterates).", outer.blockId);
+    if (outer) throw new OpError("NESTED_LOOP", `A loop cannot be placed inside loop ${outer.blockId}`, `Loops cannot be nested at any depth. Put the loop outside, or restructure the inner work (e.g. a ${RUN_CODE_ID} step that iterates).`, outer.blockId);
     const ids = this.nodeIds();
     const loopId = ids();
     const endId = ids();
@@ -336,7 +348,7 @@ export class Editor {
     if (conditions) r.executionInfo!.conditions[id] = toRouterConditions(conditions, id);
     this.assertDistinctConditions(r.executionInfo!.conditions);
     this.addEdge(routerId, merge, branchHandle(routerId, id));
-    return { branch: id };
+    return { branch: id, branches: brs.map((b) => b.id) };
   }
 
   /** Every node inside a given branch, at any depth (including nested blocks' merges). */
@@ -462,30 +474,102 @@ export class Editor {
       this.addEdge(inc.source, merge, inc.sourceHandle);
       return {};
     }
-    const blockRoot = n;
-    let blockExit: string = n.id;
-    const removed = new Set<string>([n.id]);
-    const collectBlock = (b: DslNode) => {
-      for (const [id, info] of p.info) if (info.chain.some((s) => s.blockId === b.id)) removed.add(id);
-      const conv = p.convergence.get(b.id)!;
-      removed.add(conv);
-      return conv;
-    };
-    if (isBlock(n)) blockExit = collectBlock(n);
-    else {
-      // Approval cascade: an approval step followed by its router (conditions on its decision).
-      const next = g.node(g.outEdges(n.id)[0]?.target ?? "");
-      if (next && isRouter(next) && JSON.stringify(next.executionInfo?.conditions ?? {}).includes(`\${${n.id}.${APPROVAL_DECISION_PATH}}`)) {
-        removed.add(next.id);
-        blockExit = collectBlock(next);
-      }
-    }
-    const inc = g.inEdges(blockRoot.id)[0];
+    const { exit: blockExit, members: removed } = this.extent(p, g, n);
+    const inc = g.inEdges(n.id)[0];
     const out = g.outEdges(blockExit)[0];
     this.removeNodes(removed);
     if (inc && out) this.addEdge(inc.source, out.target, inc.sourceHandle);
     this.cleanupReferences(removed);
     return {};
+  }
+
+  /** The Approval Router an approval step leads into (a router whose conditions read the step's decision). */
+  private approvalRouterAfter(g: Graph, n: DslNode): DslNode | undefined {
+    const next = g.node(g.outEdges(n.id)[0]?.target ?? "");
+    return next && isRouter(next) && JSON.stringify(next.executionInfo?.conditions ?? {}).includes(`\${${n.id}.${APPROVAL_DECISION_PATH}}`) ? next : undefined;
+  }
+
+  /**
+   * What travels with a node when it is deleted or moved, from `n` through `exit`: a plain step is just itself;
+   * a router or loop is its whole block (bodies at any depth and its merge/loop_end); an approval step brings
+   * its Approval Router block (the approval cascade).
+   */
+  private extent(p: Parsed, g: Graph, n: DslNode): { exit: string; members: Set<string> } {
+    const members = new Set<string>([n.id]);
+    const collectBlock = (b: DslNode) => {
+      members.add(b.id);
+      for (const [id, info] of p.info) if (info.chain.some((s) => s.blockId === b.id)) members.add(id);
+      const conv = p.convergence.get(b.id)!;
+      members.add(conv);
+      return conv;
+    };
+    if (isBlock(n)) return { exit: collectBlock(n), members };
+    const approval = this.approvalRouterAfter(g, n);
+    return { exit: approval ? collectBlock(approval) : n.id, members };
+  }
+
+  /**
+   * Move an existing step to a new anchor (same anchor forms as insert_node), keeping its id, name, config and
+   * connection. Plain steps move alone; a router or loop moves with its whole block; an approval step moves
+   * with its Approval Router. Positions, parent stamps and loop children are not set here: applyOperations runs
+   * normalize() after the batch, which re-derives all of them from the new edges. References are not rewritten:
+   * one that now points at a later step fails the batch's final validation (BAD_REFERENCE).
+   */
+  moveNode(nodeId: string, anchor: Anchor): Created {
+    const n = this.node(nodeId);
+    const g = this.graph();
+    const p = this.parsed();
+    const refuse = (why: string, hint: string): never => {
+      throw new OpError("UNMOVABLE_NODE", `${nodeId} cannot be moved: ${why}`, hint, nodeId);
+    };
+    if (isTrigger(n) || isStart(n)) refuse("the entry node is always first", "Use set_trigger to change the trigger; move the steps after it instead.");
+    if (isMainEnd(n)) refuse("'end' is fixed", "Move the steps before it instead.");
+    if (n.type === NodeType.DATA_FETCHER) refuse("a schedule trigger's Data Fetcher stays directly after the trigger", "Move the steps after it instead.");
+    if (isBranchEnd(n)) refuse("a branch end terminates its branch", "delete_node it to let the branch reach the merge again, or end_branch the other branch.");
+    if (isConvergence(n)) {
+      const owner = p.info.get(n.id)?.convergenceOf;
+      refuse(`it closes block ${owner}`, `Move the ${isLoopEnd(n) ? "loop" : "router"} ${owner}; its whole block moves with it.`);
+    }
+    const prev = g.node(g.inEdges(n.id)[0]?.source ?? "");
+    if (prev && this.approvalRouterAfter(g, prev)?.id === n.id) refuse(`it is the Approval Router of approval step ${prev.id}`, `Move the approval step ${prev.id}; its Approval Router moves with it.`);
+
+    const { exit, members } = this.extent(p, g, n);
+    const inside = [anchor.after, anchor.before, anchor.inBlock?.blockId].find((id) => id !== undefined && members.has(id));
+    if (inside !== undefined) {
+      throw new OpError(
+        "MOVE_INTO_ITSELF",
+        inside !== nodeId
+          ? `${inside} is part of what is being moved (${nodeId}${exit !== nodeId ? ` through ${exit}` : ""})`
+          : anchor.inBlock?.blockId === nodeId
+            ? `${nodeId} cannot be moved into its own ${isLoop(n) ? "body" : "branch"}`
+            : `${nodeId} cannot be anchored to itself`,
+        "Anchor to a node outside the moved step or block, e.g. { after: <a step before it> } or { before: <a step after it> }.",
+        nodeId,
+      );
+    }
+    const inc = g.inEdges(n.id);
+    const out = g.outEdges(exit);
+    const inner = this.dsl.edges.filter((e) => members.has(e.source) && members.has(e.target));
+    const boundary = this.dsl.edges.filter((e) => members.has(e.source) !== members.has(e.target));
+    if (inc.length !== 1 || out.length !== 1 || boundary.length !== 2) throw new OpError("INVALID_STRUCTURE", `${nodeId} is not connected as a single step or block`, "Run validate_workflow.", nodeId);
+
+    // Detach: lift the fragment out and close the gap, then resolve the anchor on what remains. The new edge's id
+    // is allocated while the fragment's edges are still present, so it can never collide with one of them.
+    const gapId = this.newEdgeId();
+    const nodes = this.dsl.nodes.filter((x) => members.has(x.id));
+    this.dsl.nodes = this.dsl.nodes.filter((x) => !members.has(x.id));
+    this.removeEdges((e) => members.has(e.source) || members.has(e.target));
+    this.dsl.edges.push({ id: gapId, source: inc[0].source, target: out[0].target, ...(inc[0].sourceHandle && { sourceHandle: inc[0].sourceHandle }) });
+    const edge = this.resolveAnchor(anchor);
+    const loop = nodes.find(isLoop);
+    if (loop) {
+      const outer = this.chainOfEdge(this.parsed(), edge).find((s) => s.blockType === "loop");
+      if (outer) throw new OpError("NESTED_LOOP", `Moving ${nodeId} there would put loop ${loop.id} inside loop ${outer.blockId}`, "Loops cannot be nested at any depth. Pick an anchor outside every loop body.", nodeId);
+    }
+    this.dsl.nodes.push(...nodes);
+    this.dsl.edges.push(...inner);
+    this.insertFragment(edge, { nodes: [], edges: [], entry: n.id, exit });
+    return { node: nodeId };
   }
 
   setMetadata(name?: string, description?: string): Created {
@@ -551,6 +635,8 @@ export class Editor {
         return this.configure(op.nodeId, op.config, op.name);
       case "delete_node":
         return this.deleteNode(op.nodeId);
+      case "move_node":
+        return this.moveNode(op.nodeId, op.anchor);
       case "set_workflow_metadata":
         return this.setMetadata(op.name, op.description);
     }

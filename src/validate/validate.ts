@@ -1,3 +1,4 @@
+import { RUN_CODE_ID } from "../catalog/builtin.js";
 import { Catalog, checkConfig } from "../catalog/catalog.js";
 import { Graph, ancestors, isBranchEnd, isConvergence, isLoop, isRouter, isStart, isTrigger, parse } from "../dsl/graph.js";
 import { DslNode, LOOP_BODY_BRANCH, NodeId, NodeType, WorkflowDsl } from "../dsl/types.js";
@@ -127,12 +128,17 @@ export function validate(dsl: WorkflowDsl, catalog: Catalog = Catalog.default())
     const info = parsed.info.get(n.id);
     const ups = ancestors(g, n.id);
     const enclosingLoops = new Set((info?.chain ?? []).filter((s) => s.blockType === "loop").map((s) => s.blockId));
+    const runCode = `${n.executionInfo?.plugin?.id}.${n.executionInfo?.actionName}` === RUN_CODE_ID ? String(n.executionInfo?.config?.code ?? "") : undefined;
     for (const s of strings(refPayload(n))) {
       for (const m of s.matchAll(REF_RE)) {
         const expr = m[1].trim();
         const root = expr.split(".")[0];
-        const bad = (why: string) =>
-          errors.push({ code: "BAD_REFERENCE", message: `${n.id} references \${${expr}}: ${why}`, nodeId: n.id, hint: `Valid upstream nodes: ${[...ups].filter((u) => !isStart(g.node(u)!)).join(", ") || "(none)"}` });
+        const upstream = `Valid upstream nodes: ${[...ups].filter((u) => !isStart(g.node(u)!)).join(", ") || "(none)"}`;
+        // The workflow resolves every ${...} in a piece's inputs, run_code's code included, before the code runs.
+        const hint = runCode?.includes(m[0])
+          ? `In code.run_code code every \${...} is read as a workflow reference: use string concatenation ("Hi " + inputs.name) instead of template-literal interpolation, and pass workflow data through inputs. ${upstream}`
+          : upstream;
+        const bad = (why: string) => errors.push({ code: "BAD_REFERENCE", message: `${n.id} references \${${expr}}: ${why}`, nodeId: n.id, hint });
         if (root === "tenant") continue;
         if (root === "workflow") {
           const [, scope, name] = expr.split(".");
@@ -206,6 +212,8 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
     for (const p of problems.filter((x) => x.kind === "unknown" || x.kind === "enum")) w("CONFIG_SCHEMA", `${n.id}: ${p.message}`);
     if (missing.length) w("MISSING_CONFIG", `${n.id} is missing: ${missing.map((m) => m.field).join(", ")}`, "configure_node");
     if (entry.needsConnection && !ei.auth?.connectionId) w("MISSING_CONNECTION", `${n.id} has no connectionId`, "configure_node with connectionId");
+    const blocked = entry.id === RUN_CODE_ID && typeof ei.config?.code === "string" ? blockedCodePattern(ei.config.code) : undefined;
+    if (blocked) e("BLOCKED_CODE_PATTERN", `Code step ${n.id} uses ${blocked}`);
     return;
   }
   switch (n.data.id) {
@@ -234,6 +242,8 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
       else {
         if (!Object.keys(v).length) w("MISSING_CONFIG", `Set-variable node ${n.id} declares no variables`);
         for (const k of Object.keys(v)) if (!SET_VAR_RE.test(k)) e("INVALID_CONFIG", `Variable '${k}' has an invalid name`);
+        // The canvas edits values as text; a non-string value crashes the node panel when it opens.
+        for (const [k, val] of Object.entries(v)) if (typeof val !== "string") e("INVALID_CONFIG", `Variable '${k}' of ${n.id} must be a string (found ${val === null ? "null" : Array.isArray(val) ? "array" : typeof val}); the editor cannot open non-text values`);
       }
       return;
     }
@@ -247,7 +257,11 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
       return;
     }
   }
-  if (isTrigger(n) && n.data.category === "cat_scheduled" && !n.data.parameters?.eventData?.cron_schedule?.cronExpression) {
-    w("MISSING_CONFIG", `Schedule trigger ${n.id} has no cronExpression`, "configure_node with cronExpression");
+  if (isTrigger(n) && n.data.category === "cat_scheduled") {
+    // Required schedule fields come from the live trigger definition, not a hardcoded list.
+    const required = catalog.resolve(n.data.id)?.configSchema.required ?? [];
+    const set = n.data.parameters?.eventData?.simple_schedule?.scheduleConfig ?? {};
+    const missing = required.filter((k) => set[k] === undefined || set[k] === "");
+    if (missing.length) w("MISSING_CONFIG", `Schedule trigger ${n.id} is missing: ${missing.join(", ")}`, `configure_node with ${missing.join(", ")}`);
   }
 }

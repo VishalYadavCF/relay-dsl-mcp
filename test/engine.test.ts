@@ -1,13 +1,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Catalog } from "../src/catalog/catalog.js";
+import { fixtureCatalog } from "./fixtures/snapshotCatalog.js";
 import { parse } from "../src/dsl/graph.js";
 import { WorkflowDsl, emptyDsl } from "../src/dsl/types.js";
 import { applyOperations } from "../src/engine.js";
 import { Operation } from "../src/ops/schemas.js";
 import { validate } from "../src/validate/validate.js";
 
-const catalog = Catalog.default();
+const catalog = fixtureCatalog();
 const ok = (dsl: WorkflowDsl, ops: Operation[]) => {
   const r = applyOperations(dsl, ops, catalog);
   if (!r.ok) throw new Error(JSON.stringify(r.errors, null, 2));
@@ -28,7 +28,7 @@ describe("linear building", () => {
     const r = ok(emptyDsl("t"), [
       TRIGGER,
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_1" }, config: { receiver: "a@b.c", subject: "s", body: "${node_1.output.data.order.order_id}", connectionId: "c1" } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "node_2" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "node_2" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ]);
     const d = r.dsl;
     expect(d.nodes.find((n) => n.id === "start")).toBeUndefined();
@@ -38,18 +38,18 @@ describe("linear building", () => {
     const gmail = node(d, "node_2");
     expect(gmail.executionInfo).toMatchObject({ actionName: "send_email", plugin: { id: "gmail" }, auth: { connectionId: "c1" }, config: { receiver: ["a@b.c"] } });
     expect(gmail.data.parameters?._meta).toMatchObject({ pieceName: "gmail", actionName: "send_email" });
-    expect(node(d, "node_3").executionInfo?.config?.sourceCode?.code).toContain("export const code");
+    expect(node(d, "node_3").executionInfo).toMatchObject({ actionName: "run_code", plugin: { id: "code" }, config: { code: expect.stringContaining("async function code") } });
     expect(d.edges.every((e) => Object.keys(e).every((k) => ["id", "source", "target", "sourceHandle", "targetHandle"].includes(k)))).toBe(true);
   });
 
   it("rejects unknown node types and wrong operations", () => {
     expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "nope", anchor: { after: "start" } }])[0].code).toBe("UNKNOWN_NODE_TYPE");
     expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "router", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
-    expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "schedule-trigger", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
+    expect(fail(emptyDsl("t"), [{ op: "insert_node", nodeType: "event_scheduled_simple_001", anchor: { after: "start" } }])[0].code).toBe("WRONG_OPERATION");
   });
 
-  it("blocks network APIs in code nodes", () => {
-    const e = fail(emptyDsl("t"), [TRIGGER, { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" }, config: { code: "export const code = async () => fetch('x')" } }]);
+  it("blocks network APIs in code steps", () => {
+    const e = fail(emptyDsl("t"), [TRIGGER, { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_1" }, config: { code: "export async function code() { return fetch('x'); }" } }]);
     expect(e[0].code).toBe("BLOCKED_CODE_PATTERN");
   });
 });
@@ -123,7 +123,7 @@ describe("routers", () => {
   });
 
   it("cleans references to deleted nodes, pruning emptied conditions", () => {
-    let d = ok(emptyDsl("t"), [TRIGGER, { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" }, as: "c" }]).dsl;
+    let d = ok(emptyDsl("t"), [TRIGGER, { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_1" }, as: "c" }]).dsl;
     d = ok(d, [{ op: "add_router", anchor: { after: "node_2" }, branches: [{ name: "A", conditions: { match: "all", rules: [{ field: "${node_2.output.x}", operator: "equals", value: 1 }] } }, { name: "B", isDefault: true }] }]).dsl;
     d = ok(d, [{ op: "delete_node", nodeId: "node_2" }]).dsl;
     const router = d.nodes.find((n) => n.type === "router")!;
@@ -145,9 +145,9 @@ describe("approval", () => {
 
 describe("schedule trigger", () => {
   it("adds a Data Fetcher and removes it when switching away", () => {
-    let d = ok(emptyDsl("t"), [{ op: "set_trigger", nodeType: "schedule-trigger", config: { cronExpression: "0 9 * * *" } }]).dsl;
+    let d = ok(emptyDsl("t"), [{ op: "set_trigger", nodeType: "event_scheduled_simple_001", config: { triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 } }]).dsl;
     expect(node(d, "node_2").type).toBe("data_fetcher.node");
-    expect(node(d, "node_1").data.parameters?.eventData?.cron_schedule?.cronExpression).toBe("0 9 * * *");
+    expect(node(d, "node_1").data.parameters?.eventData?.simple_schedule?.scheduleConfig).toEqual({ triggerInterval: "Days", intervalValue: 1, triggerAtHour: 9 });
     d = ok(d, [{ op: "insert_node", nodeType: "wait-node", anchor: { after: "node_2" } }, TRIGGER]).dsl;
     expect(d.nodes.some((n) => n.type === "data_fetcher.node")).toBe(false);
     expect(next(d, "node_1")).toEqual(["node_3"]);
@@ -207,7 +207,7 @@ describe("batching", () => {
   it("resolves $aliases in ids and references", () => {
     const r = ok(emptyDsl("t"), [
       TRIGGER,
-      { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" }, as: "calc", config: { code: "export const code = (i) => ({ n: 1 });" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_1" }, as: "calc", config: { code: "export async function code(inputs) { return { n: 1 }; }" } },
       { op: "add_router", anchor: { after: "$calc" }, as: "r", branches: [{ name: "Big", conditions: { match: "all", rules: [{ field: "${$calc.output.n}", operator: "greater_than", value: 0 }] } }, { name: "Else", isDefault: true }] },
       { op: "insert_node", nodeType: "wait-node", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
     ]);

@@ -1,3 +1,4 @@
+import { RUN_CODE_ID } from "../catalog/builtin.js";
 import { checkConfig } from "../catalog/catalog.js";
 import { CatalogEntry } from "../catalog/types.js";
 import { DslNode, NodeId, NodeType } from "../dsl/types.js";
@@ -16,6 +17,23 @@ export const BLOCKED_CODE_PATTERNS: { re: RegExp; label: string }[] = [
 
 export const PROMPT_VAR_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 export const SET_VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * The canvas edits every Set Variable value as text (SetVariableConfiguration reads them as Record<string, string>
+ * and tokenises each with String methods), so a boolean, number or object saved here crashes the node panel.
+ * Scalars convert losslessly ("true", "500") and are accepted; objects and arrays cannot, so they are refused with
+ * a message that tells the caller to pass JSON as a quoted string instead.
+ */
+export function toTextVariables(variables: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(variables)) {
+    if (v === null || v === undefined) out[k] = "";
+    else if (typeof v === "string") out[k] = v;
+    else if (typeof v === "number" || typeof v === "boolean") out[k] = String(v);
+    else throw bad(`variables.${k}`, `Variable '${k}' must be text, not ${Array.isArray(v) ? "an array" : "an object"}. Pass it as a string (for JSON, a quoted JSON string).`, NodeId.SET_VARIABLE);
+  }
+  return out;
+}
 
 const bad = (field: string, message: string, nodeType: string) =>
   new OpError("INVALID_CONFIG", message, `Call get_node_type({ ids: ["${nodeType}"] }) for the config schema. Field: ${field}`);
@@ -47,8 +65,19 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
     if (problems.length) throw bad(problems[0].field, problems.map((p) => p.message).join("; "), entry.id);
     const params = (node.data.parameters ??= {});
     if (entry.category === "cat_scheduled") {
+      // The canvas stores a schedule as eventData.simple_schedule.scheduleConfig. Each config key is one
+      // scheduleConfig field, and only keys the live trigger declares are written.
       const ev = (params.eventData ??= {});
-      ev.cron_schedule = { event_type: "SCHEDULED", displayName: entry.name, inputTemplate: null, ...(ev.cron_schedule ?? {}), cronExpression: config.cronExpression ?? ev.cron_schedule?.cronExpression ?? "" };
+      const prev = ev.simple_schedule ?? {};
+      const known = Object.keys(entry.configSchema.properties);
+      const given = Object.fromEntries(Object.entries(config).filter(([k]) => known.includes(k)));
+      ev.simple_schedule = {
+        event_type: entry.trigger?.eventData.event_type,
+        displayName: entry.name,
+        inputTemplate: null,
+        ...prev,
+        scheduleConfig: { ...(prev.scheduleConfig ?? {}), ...given },
+      };
     }
     if (config.conditions !== undefined) params.conditions = config.conditions;
     if (config.conditionLogic !== undefined) params.conditionLogic = config.conditionLogic;
@@ -62,6 +91,9 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
     const problems = checkConfig(entry.configSchema, config, { partial: true });
     if (problems.length) throw bad(problems[0].field, problems.map((p) => p.message).join("; "), entry.id);
     const { connectionId: rawConn, connection: rawConnection, ...fields } = config as Record<string, unknown>;
+    // ap-executor refuses network use in run_code at run time; say so while drafting instead.
+    const blocked = entry.id === RUN_CODE_ID && typeof fields.code === "string" ? blockedCodePattern(fields.code) : undefined;
+    if (blocked) throw new OpError("BLOCKED_CODE_PATTERN", `Code uses a blocked network API: ${blocked}`, `${RUN_CODE_ID} has no network access; use an HTTP piece action (http.send_request) for calls.`, node.id);
     const given = rawConn !== undefined ? rawConn : rawConnection;
     // Canvas-saved connection ids are numbers (e.g. 40) and are mirrored into config.connection.
     const connectionId = typeof given === "string" && /^\d+$/.test(given) ? Number(given) : given;
@@ -101,7 +133,7 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
       const variables = config.variables as Record<string, unknown> | undefined;
       if (!variables || typeof variables !== "object" || !Object.keys(variables).length) throw bad("variables", "At least one variable is required", NodeId.SET_VARIABLE);
       for (const k of Object.keys(variables)) if (!SET_VAR_RE.test(k)) throw bad("variables", `Invalid variable name '${k}' (must match ${SET_VAR_RE})`, NodeId.SET_VARIABLE);
-      node.executionInfo = { ...(node.executionInfo ?? {}), config: { variables } };
+      node.executionInfo = { ...(node.executionInfo ?? {}), config: { variables: toTextVariables(variables) } };
       return;
     }
     case NodeId.WAIT: {
