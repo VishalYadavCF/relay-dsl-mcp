@@ -1,3 +1,4 @@
+import { RUN_CODE_ID } from "../catalog/builtin.js";
 import { Catalog, checkConfig } from "../catalog/catalog.js";
 import { Graph, ancestors, isBranchEnd, isConvergence, isLoop, isRouter, isStart, isTrigger, parse } from "../dsl/graph.js";
 import { DslNode, LOOP_BODY_BRANCH, NodeId, NodeType, WorkflowDsl } from "../dsl/types.js";
@@ -127,12 +128,17 @@ export function validate(dsl: WorkflowDsl, catalog: Catalog = Catalog.default())
     const info = parsed.info.get(n.id);
     const ups = ancestors(g, n.id);
     const enclosingLoops = new Set((info?.chain ?? []).filter((s) => s.blockType === "loop").map((s) => s.blockId));
+    const runCode = `${n.executionInfo?.plugin?.id}.${n.executionInfo?.actionName}` === RUN_CODE_ID ? String(n.executionInfo?.config?.code ?? "") : undefined;
     for (const s of strings(refPayload(n))) {
       for (const m of s.matchAll(REF_RE)) {
         const expr = m[1].trim();
         const root = expr.split(".")[0];
-        const bad = (why: string) =>
-          errors.push({ code: "BAD_REFERENCE", message: `${n.id} references \${${expr}}: ${why}`, nodeId: n.id, hint: `Valid upstream nodes: ${[...ups].filter((u) => !isStart(g.node(u)!)).join(", ") || "(none)"}` });
+        const upstream = `Valid upstream nodes: ${[...ups].filter((u) => !isStart(g.node(u)!)).join(", ") || "(none)"}`;
+        // The workflow resolves every ${...} in a piece's inputs, run_code's code included, before the code runs.
+        const hint = runCode?.includes(m[0])
+          ? `In code.run_code code every \${...} is read as a workflow reference: use string concatenation ("Hi " + inputs.name) instead of template-literal interpolation, and pass workflow data through inputs. ${upstream}`
+          : upstream;
+        const bad = (why: string) => errors.push({ code: "BAD_REFERENCE", message: `${n.id} references \${${expr}}: ${why}`, nodeId: n.id, hint });
         if (root === "tenant") continue;
         if (root === "workflow") {
           const [, scope, name] = expr.split(".");
@@ -206,6 +212,8 @@ function shapeChecks(n: DslNode, catalog: Catalog, errors: Issue[], warnings: Is
     for (const p of problems.filter((x) => x.kind === "unknown" || x.kind === "enum")) w("CONFIG_SCHEMA", `${n.id}: ${p.message}`);
     if (missing.length) w("MISSING_CONFIG", `${n.id} is missing: ${missing.map((m) => m.field).join(", ")}`, "configure_node");
     if (entry.needsConnection && !ei.auth?.connectionId) w("MISSING_CONNECTION", `${n.id} has no connectionId`, "configure_node with connectionId");
+    const blocked = entry.id === RUN_CODE_ID && typeof ei.config?.code === "string" ? blockedCodePattern(ei.config.code) : undefined;
+    if (blocked) e("BLOCKED_CODE_PATTERN", `Code step ${n.id} uses ${blocked}`);
     return;
   }
   switch (n.data.id) {

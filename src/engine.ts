@@ -5,7 +5,6 @@ import { Created, Editor } from "./ops/apply.js";
 import { OpError, ToolError } from "./ops/errors.js";
 import { Operation, OperationSchema } from "./ops/schemas.js";
 import { Issue, validate } from "./validate/validate.js";
-import { withPrefix } from "./store/store.js";
 
 export type ApplyResult =
   | { ok: true; dsl: WorkflowDsl; created: Created; warnings: Issue[] }
@@ -42,9 +41,9 @@ export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Cat
     try {
       const out = ed.apply(op);
       const primary = Object.values(out)[0];
-      if (op.as && primary) {
+      if (op.as && typeof primary === "string") {
         aliases.set(op.as, primary);
-        for (const [k, id] of Object.entries(out).slice(1)) aliases.set(`${op.as}.${k}`, id);
+        for (const [k, id] of Object.entries(out).slice(1)) if (typeof id === "string") aliases.set(`${op.as}.${k}`, id);
       }
       for (const [k, id] of Object.entries(out)) created[op.as ? (k === Object.keys(out)[0] ? `$${op.as}` : `$${op.as}.${k}`) : ops.length > 1 ? `${i}.${k}` : k] = id;
     } catch (err) {
@@ -61,8 +60,15 @@ export function applyOperations(dsl: WorkflowDsl, ops: Operation[], catalog: Cat
   return { ok: true, dsl: norm.dsl, created, warnings: v.warnings };
 }
 
+/**
+ * The next stored version of `wf` with the edited DSL. The name is saved exactly as given. Only an edit that
+ * changed metadata.displayName (set_workflow_metadata) renames the workflow; any other edit keeps the stored
+ * name, so DSL metadata that went stale (e.g. after a rename in the UI) never reverts a rename.
+ */
 export function withVersionBump(wf: Workflow, dsl: WorkflowDsl): Workflow {
-  const displayName = withPrefix((dsl.metadata?.displayName as string | undefined) ?? wf.displayName);
+  const edited = dsl.metadata?.displayName as string | undefined;
+  const renamed = edited !== undefined && edited !== wf.dsl.metadata?.displayName;
+  const displayName = renamed ? edited : wf.displayName;
   const description = (dsl.metadata?.description as string | undefined) ?? wf.description;
   return {
     ...wf,

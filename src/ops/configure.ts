@@ -1,3 +1,4 @@
+import { RUN_CODE_ID } from "../catalog/builtin.js";
 import { checkConfig } from "../catalog/catalog.js";
 import { CatalogEntry } from "../catalog/types.js";
 import { DslNode, NodeId, NodeType } from "../dsl/types.js";
@@ -90,6 +91,9 @@ export function configureNode(node: DslNode, entry: CatalogEntry | undefined, co
     const problems = checkConfig(entry.configSchema, config, { partial: true });
     if (problems.length) throw bad(problems[0].field, problems.map((p) => p.message).join("; "), entry.id);
     const { connectionId: rawConn, connection: rawConnection, ...fields } = config as Record<string, unknown>;
+    // ap-executor refuses network use in run_code at run time; say so while drafting instead.
+    const blocked = entry.id === RUN_CODE_ID && typeof fields.code === "string" ? blockedCodePattern(fields.code) : undefined;
+    if (blocked) throw new OpError("BLOCKED_CODE_PATTERN", `Code uses a blocked network API: ${blocked}`, `${RUN_CODE_ID} has no network access; use an HTTP piece action (http.send_request) for calls.`, node.id);
     const given = rawConn !== undefined ? rawConn : rawConnection;
     // Canvas-saved connection ids are numbers (e.g. 40) and are mirrored into config.connection.
     const connectionId = typeof given === "string" && /^\d+$/.test(given) ? Number(given) : given;

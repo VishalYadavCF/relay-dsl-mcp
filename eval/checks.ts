@@ -27,6 +27,8 @@ export function roleOf(n: DslNode): Matcher["role"] {
   if (isMerge(n)) return "merge";
   if (isBranchEnd(n)) return "branch_end";
   if (n.type === NodeType.DATA_FETCHER) return "data_fetcher";
+  // A code step is the code.run_code piece action (an existing canvas code node, data.id code-node, counts too).
+  if (n.executionInfo?.plugin?.id === "code" && n.executionInfo?.actionName === "run_code") return "code";
   if (n.executionInfo?.plugin || n.type === NodeType.ACTION) return "piece";
   return ({ [NodeId.CODE]: "code", [NodeId.PROMPT]: "prompt", [NodeId.SET_VARIABLE]: "set_variable", [NodeId.WAIT]: "wait" } as Record<string, Matcher["role"]>)[n.data?.id];
 }

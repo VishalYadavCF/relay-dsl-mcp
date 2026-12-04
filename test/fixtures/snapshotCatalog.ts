@@ -1,5 +1,5 @@
 import { Catalog } from "../../src/catalog/catalog.js";
-import { toTriggerEntry } from "../../src/catalog/live.js";
+import { toEntry, toTriggerEntry } from "../../src/catalog/live.js";
 import { CatalogEntry, ConfigSchema, PieceBuild } from "../../src/catalog/types.js";
 
 // TEST FIXTURE ONLY. The server never uses this list: it loads triggers and piece actions live from workflowsvc
@@ -119,6 +119,30 @@ export const PIECE_ACTIONS: CatalogEntry[] = [
     "Place an AI voice call with Bolna",
     { type: "object", properties: {}, additionalProperties: true },
     true,
+  ),
+  // Built exactly as the live loader builds it, from the props ap-executor serves for code.run_code
+  // (GET /wfcd/v1/node-catalog/nodes/code/actions on the local stack, 2026-11-17). The piece declares no auth.
+  toEntry(
+    { name: "code", displayName: "Code", version: "0.1.0", logoUrl: "" },
+    {
+      name: "run_code",
+      displayName: "Run code",
+      description: "Runs a small JavaScript or TypeScript calculation on the given inputs and returns its result. Computation only: no network, files, environment, timers or console output.",
+      requireAuth: true,
+      props: {
+        code: {
+          displayName: "Code",
+          description: "Export an async function named `code` that receives the inputs object and returns a JSON value. At most 32 KB. Network, files, processes, modules, timers, eval and the console are not available; console calls do nothing.",
+          type: "LONG_TEXT",
+          required: true,
+          defaultValue: "export const code = async (inputs) => {\n  return { total: inputs.items.reduce((sum, item) => sum + item.price, 0) };\n};",
+        },
+        inputs: { displayName: "Inputs", description: "A JSON object passed to your function. At most 256 KB.", type: "JSON", required: false, defaultValue: {} },
+        language: { displayName: "Language", description: "TypeScript types are removed before running; they are not checked.", type: "STATIC_DROPDOWN", required: false, defaultValue: "javascript" },
+        timeoutMs: { displayName: "Time limit (ms)", description: "From 100 to 5000. The run is stopped when it is reached. Default 5000.", type: "NUMBER", required: false, defaultValue: 5000 },
+      },
+    },
+    false,
   ),
 ];
 

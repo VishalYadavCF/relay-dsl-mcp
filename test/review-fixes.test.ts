@@ -25,8 +25,12 @@ const T: Operation = { op: "set_trigger", nodeType: "event_payment_success_001" 
 const amt = "${node_1.output.data.order.order_amount}";
 
 describe("codex review fixes", () => {
-  it("#3 JS template literals in code are not workflow references", () => {
-    ok(emptyDsl("t"), [T, { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" }, config: { code: "export const code = (input) => `Hello ${input.name}`;" } }]);
+  it("#3 JS template literals in an existing canvas code node are not workflow references", () => {
+    // New code steps are code.run_code (where ${...} IS a reference); canvas code nodes keep their own rule.
+    const d = ok(emptyDsl("t"), [T, { op: "insert_node", nodeType: "wait-node", anchor: { after: "node_1" } }]);
+    const n = d.nodes.find((x) => x.id === "node_2")!;
+    Object.assign(n, { type: "js_code", data: { ...n.data, id: "code-node", type: "js_code" }, executionInfo: { config: { sourceCode: { code: "export const code = (input) => `Hello ${input.name}`;" }, arguments: {} } } });
+    expect(codes(d)).toEqual([]);
   });
 
   it("#2 add_branch inserts before the trailing default branch", () => {
@@ -93,7 +97,7 @@ describe("codex review fixes", () => {
   });
 
   it("#11 unknown / inconsistent node types are errors", () => {
-    const d = ok(emptyDsl("t"), [T, { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" } }]);
+    const d = ok(emptyDsl("t"), [T, { op: "insert_node", nodeType: "wait-node", anchor: { after: "node_1" } }]);
     d.nodes.find((n) => n.id === "node_2")!.type = "nonexistent";
     expect(codes(d)).toContain("UNKNOWN_NODE_TYPE");
     d.nodes.find((n) => n.id === "node_2")!.type = "prompt";
@@ -112,7 +116,7 @@ describe("codex review fixes", () => {
     const b1 = TASKS.find((t) => t.id === "b1-linear")!;
     const identity = ok(emptyDsl("t"), [
       { op: "set_trigger", nodeType: "event_payment_success_001" },
-      { op: "insert_node", nodeType: "code-node", anchor: { after: "node_1" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_1" } },
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_2" }, config: { receiver: "finance@acme.test", subject: "Payment received", body: "${node_1.output.data.order.order_id}" } },
     ]);
     expect(b1.checks.every((c) => runCheck(identity, c))).toBe(false);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Workflow, WorkflowDsl, emptyDsl } from "../dsl/types.js";
-import { StoreError, WorkflowStore, withPrefix } from "./store.js";
+import { StoreError, WorkflowStore } from "./store.js";
 
 export class FileStore implements WorkflowStore {
   constructor(readonly dir: string) {}
@@ -34,7 +34,7 @@ export class FileStore implements WorkflowStore {
   }
 
   async create(name: string, description = "", dsl?: WorkflowDsl): Promise<Workflow> {
-    const displayName = withPrefix(name);
+    const displayName = name;
     const base = dsl ?? emptyDsl(displayName, description);
     const wf: Workflow = { id: `wf_${randomUUID().slice(0, 8)}`, displayName, description, dsl: { ...base, metadata: { ...(base.metadata ?? {}), displayName, description } } };
     await this.save(wf);

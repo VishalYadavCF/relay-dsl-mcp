@@ -6,18 +6,23 @@ import { Catalog } from "./catalog/catalog.js";
 import { LiveCatalogSource } from "./catalog/live.js";
 import { registerTools } from "./mcp/tools.js";
 import { WorkflowStore, storeFromEnv } from "./store/index.js";
-import { WfcdIdentity, createWfcdClient } from "./wfcd.js";
+import { WfcdIdentity, createWfcdClient, targetFromEnv } from "./wfcd.js";
 
-// No auth: every request acts as ONE merchant on one workflowsvc (RELAY_API_BASE_URL / RELAY_MERCHANT_ID /
-// RELAY_USER_ID). Use a throwaway or local merchant, never a real one, and never prod.
+export { targetFromEnv };
 
-/** The workflowsvc identity every tool call and catalog load acts as. */
-export function targetFromEnv(): WfcdIdentity {
-  return {
-    baseUrl: process.env.RELAY_API_BASE_URL ?? "https://gamma.cashfree.com/workflowsvc",
-    merchantId: Number(process.env.RELAY_MERCHANT_ID ?? 66625),
-    userId: Number(process.env.RELAY_USER_ID ?? 66625),
-  };
+// No auth on /mcp: every request acts as ONE merchant. Either directly on a workflowsvc (RELAY_API_BASE_URL /
+// RELAY_MERCHANT_ID / RELAY_USER_ID header bypass), or through the merchant gateway with that merchant's bearer token
+// (RELAY_AUTH_TOKEN_FILE or RELAY_AUTH_TOKEN, sandbox gateway by default). Use a test merchant, never prod.
+
+/** Production hosts the server refuses to act on, since anyone holding the connector URL acts as the merchant. */
+const PROD_HOSTS = new Set(["merchant.cashfree.com", "api.cashfree.com", "www.cashfree.com"]);
+
+function isProdLike(baseUrl: string) {
+  let host = "";
+  try {
+    host = new URL(baseUrl).hostname;
+  } catch {}
+  return /prod/i.test(baseUrl) || PROD_HOSTS.has(host);
 }
 
 export function buildServer(store: WorkflowStore, catalog: Catalog, target: WfcdIdentity = targetFromEnv()) {
@@ -99,7 +104,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // No auth on /mcp: bind to loopback unless HOST is set deliberately.
   const host = process.env.HOST ?? "127.0.0.1";
   const target = targetFromEnv();
-  if (/prod/i.test(target.baseUrl)) throw new Error("Refusing to run unauthenticated against a prod-looking URL");
+  if (isProdLike(target.baseUrl)) throw new Error("Refusing to run unauthenticated against a prod-looking URL");
 
   // Reachable beyond loopback (a container, a tunnel) means an unguessable path segment is required. MCP_SECRET
   // pins it so the connector URL survives restarts; otherwise a fresh one is generated per start.
@@ -109,7 +114,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const pathPrefix = secret ? `/${secret}` : undefined;
 
   buildApp(storeFromEnv(), undefined, { target, pathPrefix }).listen(port, host, () => {
-    console.log(`relay-dsl MCP on ${host}:${port}, merchant ${target.merchantId} against ${target.baseUrl} (store=${process.env.RELAY_STORE ?? "file"}, live catalog)`);
+    const who = target.bearerToken ? "the bearer token's merchant" : `merchant ${target.merchantId}`;
+    console.log(`relay-dsl MCP on ${host}:${port}, ${who} against ${target.baseUrl} (store=${process.env.RELAY_STORE ?? "file"}, live catalog)`);
     console.log(`Connector URL path${secret ? " (keep secret, use over the https tunnel)" : ""}: ${pathPrefix ?? ""}/mcp`);
   });
 }

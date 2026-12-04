@@ -38,7 +38,7 @@ export const TASKS: EvalTask[] = [
       { kind: "field", match: gmail, path: "receiver", pattern: "finance@acme\\.test", label: "gmail receiver" },
       { kind: "field", match: gmail, path: "body", pattern: "\\$\\{node_\\d+\\.output\\.data\\.order\\.order_id\\}", label: "body references order id" },
       { kind: "field", match: code, path: "config", pattern: "order_amount", label: "code receives the order amount" },
-      { kind: "field", match: code, path: "config.sourceCode.code", pattern: "\\*\\s*100|100\\s*\\*", label: "code multiplies by 100" },
+      { kind: "field", match: code, path: "config.code", pattern: "\\*\\s*100|100\\s*\\*", label: "code multiplies by 100" },
       { kind: "count", match: { role: "piece" }, n: 1 },
     ],
   },
@@ -134,7 +134,7 @@ export const TASKS: EvalTask[] = [
       highRouter("${node_1.output.data.order.order_amount}", 1000),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
       { op: "insert_node", nodeType: "slack.send_direct_message", anchor: { inBlock: { blockId: "$r", branchId: "default" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "count", match: { role: "router" }, n: 0 },
@@ -193,7 +193,7 @@ export const TASKS: EvalTask[] = [
       { op: "set_trigger", nodeType: REFUND },
       highRouter(),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "inBranch", match: { role: "branch_end" }, branchName: "otherwise", label: "Otherwise ends" },
@@ -245,7 +245,7 @@ export const TASKS: EvalTask[] = [
       { op: "set_trigger", nodeType: PAY },
       highRouter("${node_1.output.data.order.order_amount}", 1000),
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { inBlock: { blockId: "$r", branchId: "branch-1" } } },
-      { op: "insert_node", nodeType: "code-node", anchor: { before: "end" }, config: { code: "export const code = (i) => i;" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { before: "end" }, config: { code: "export async function code(inputs) { return inputs; }" } },
     ],
     checks: [
       { kind: "count", match: { role: "router" }, n: 1, label: "router kept" },
@@ -259,7 +259,7 @@ export const TASKS: EvalTask[] = [
     fixture: [
       { op: "set_trigger", nodeType: PAY },
       { op: "insert_node", nodeType: "gmail.send_email", anchor: { after: "node_1" }, config: { receiver: "a@acme.test", subject: "Hi", body: "Hello" } },
-      { op: "insert_node", nodeType: "code-node", anchor: { after: "node_2" }, config: { code: "export const code = (i) => ({ codeResult: 1 });" } },
+      { op: "insert_node", nodeType: "code.run_code", anchor: { after: "node_2" }, config: { code: "export async function code(inputs) { return { codeResult: 1 }; }" } },
     ],
     checks: [
       { kind: "count", match: gmail, n: 1 },

@@ -1,11 +1,6 @@
 import { Workflow, WorkflowDsl, emptyDsl } from "../dsl/types.js";
-import { StoreError, WorkflowStore, withPrefix } from "./store.js";
-
-interface ApiOpts {
-  baseUrl: string;
-  merchantId: string;
-  userId: string;
-}
+import { RelayTarget, gatewayError, relayHeaders, relayUrl } from "../wfcd.js";
+import { StoreError, WorkflowStore } from "./store.js";
 
 interface WorkflowMetadataResponse {
   id: number | string;
@@ -18,23 +13,24 @@ interface WorkflowMetadataResponse {
 
 /**
  * Relay workflowsvc / WFCD (QA: https://gamma.cashfree.com/workflowsvc, OpenAPI at /v3/api-docs).
- * The merchant gateway's `/agents` maps to `/wfcd/v1/workflows` here. Auth is bypassed with
- * X-Merchant-Id / X-User-Id.
+ * The merchant gateway's `/agents` maps to `/wfcd/v1/workflows` here. Direct targets bypass auth with
+ * X-Merchant-Id / X-User-Id; gateway targets send the merchant's bearer token (see RelayTarget).
  */
 export class ApiStore implements WorkflowStore {
   private readonly versions = new Map<string, number>();
 
-  constructor(readonly opts: ApiOpts) {}
+  constructor(readonly opts: RelayTarget) {}
 
   private async call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
-    const url = `${this.opts.baseUrl.replace(/\/$/, "")}/wfcd/v1/workflows${path}`;
-    const res = await fetch(url, {
+    let headers: Record<string, string>;
+    try {
+      headers = { "Content-Type": "application/json", ...relayHeaders(this.opts) };
+    } catch (e) {
+      throw new StoreError(`${method} ${path || "/"}: ${(e as Error)?.message ?? e}`);
+    }
+    const res = await fetch(relayUrl(this.opts, `/wfcd/v1/workflows${path}`), {
       method,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Merchant-Id": this.opts.merchantId,
-        "X-User-Id": this.opts.userId,
-      },
+      headers,
       ...(body !== undefined && { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(20_000),
     }).catch((e) => {
@@ -43,6 +39,8 @@ export class ApiStore implements WorkflowStore {
     const text = await res.text();
     const json = text ? safeJson(text) : undefined;
     if (!res.ok) throw new StoreError(`${method} ${path || "/"} → HTTP ${res.status}: ${text.slice(0, 500)}`);
+    const err = gatewayError(this.opts, json);
+    if (err) throw new StoreError(`${method} ${path || "/"} → ${err}`);
     return json as T;
   }
 
@@ -75,9 +73,9 @@ export class ApiStore implements WorkflowStore {
     const current = await this.call<WorkflowMetadataResponse>("GET", `/${encodeURIComponent(wf.id)}`).catch(() => undefined);
     if (typeof current?.versionNumber === "number") this.versions.set(wf.id, current.versionNumber);
     const res = await this.put(wf.id, wf.dsl);
-    const wanted = withPrefix(wf.displayName);
+    const wanted = wf.displayName;
     // WFCD rejects re-submitting the workflow's own name as a duplicate, so only rename on a real change.
-    if (current?.displayName && current.displayName !== wanted) {
+    if (wanted && current?.displayName && current.displayName !== wanted) {
       await this.call("POST", `/${encodeURIComponent(wf.id)}/name`, { displayName: wanted, description: wf.description ?? "" });
     }
     return { versionNumber: res?.versionNumber, status: res?.status, validationErrors: res?.validationErrors ?? [] };
@@ -88,7 +86,7 @@ export class ApiStore implements WorkflowStore {
   }
 
   async create(name: string, description = "", dsl?: WorkflowDsl): Promise<Workflow> {
-    const displayName = withPrefix(name);
+    const displayName = name;
     const created = await this.call<WorkflowMetadataResponse>("POST", "", { displayName, description });
     if (created?.id === undefined) throw new StoreError(`POST /wfcd/v1/workflows returned no id: ${JSON.stringify(created).slice(0, 300)}`);
     const id = String(created.id);

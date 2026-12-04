@@ -1,26 +1,41 @@
 import { NodeId } from "../dsl/types.js";
 import { CatalogEntry } from "./types.js";
 
-// Mirrors built-in definitions at commonwebapp origin/master@77c234aa2
-// (src/constants/nodeDefinitions.ts, src/utils/nodeUtils/index.ts).
-export const BUILTINS: CatalogEntry[] = [
-  {
-    id: NodeId.CODE,
-    name: "Code",
-    kind: "builtin",
-    category: "utils",
-    summary: "Run custom JavaScript to transform data (no network access)",
-    configSchema: {
-      type: "object",
-      properties: {
-        code: { type: "string", description: "Module exporting `export const code = (input) => { ... }`" },
-        arguments: { type: "object", description: "Named inputs, values may be ${...} references", acceptsReference: true },
-      },
-      required: ["code"],
+/** The one code step the MCP offers: ap-executor's sandboxed piece action (Deno, see RUN_CODE_GUIDANCE). */
+export const RUN_CODE_ID = "code.run_code";
+
+/**
+ * The canvas's own code node (data.id "code-node", type js_code) is deliberately NOT offered: workflowsvc runs it
+ * through JsCodeSourceGuard (no async functions, for…of, Object-key iteration, …), which drafted code keeps
+ * tripping over. New code steps are code.run_code; existing canvas code nodes still load, validate and configure.
+ */
+export const RETIRED_NODE_TYPES: Record<string, string> = {
+  [NodeId.CODE]: RUN_CODE_ID,
+  js_code: RUN_CODE_ID,
+};
+
+// Drafting guidance the MCP adds to a live piece action's get_node_type details. The live description already
+// gives the per-field rules (32 KB code, 256 KB inputs, 100-5000 ms); this restates the contract in one place
+// and adds what the live props do not say (output limit, how to reference the result, ${...} in code).
+// Limits: ap-executor src/custom-nodes/code (common/limits.ts LIMITS).
+export const PIECE_GUIDANCE: Record<string, Pick<CatalogEntry, "structuralNote" | "outputs" | "example">> = {
+  [RUN_CODE_ID]: {
+    structuralNote:
+      "Contract: `code` is a module that exports `async function code(inputs)` (or `export const code = async (inputs) => ...`) and returns a JSON value. " +
+      "It runs in an isolated sandbox: at most 5 s (timeoutMs 100-5000 ms), no network, files, environment variables, timers, modules, eval or console; code at most 32 KB, inputs and output at most 256 KB each. " +
+      "Pass workflow data through `inputs` (values may be ${...} references; a value that is exactly one reference keeps its type) and read it as inputs.<name>. " +
+      "Every ${...} inside `code` is read by the workflow as a reference and resolved before the code runs, so never write JS template-literal interpolation (`${x}`) in code: use string concatenation (\"Hi \" + inputs.name).",
+    outputs: "The returned value itself: ${<thisNodeId>.output.<key>} (e.g. ${node_2.output.total}).",
+    example: {
+      code: "export async function code(inputs) {\n  return { total: inputs.items.reduce((sum, item) => sum + item.price, 0) };\n}",
+      inputs: { items: "${node_1.output.data.cart.items}" },
     },
-    example: { code: "export const code = (input) => { return { total: input.amount * 2 }; };", arguments: { amount: "${node_1.output.data.order.order_amount}" } },
-    outputs: "The returned object: ${<thisNodeId>.output.<key>} (e.g. ${node_2.output.total}). Inputs arrive as input.<argumentName>.",
   },
+};
+
+// Mirrors built-in definitions at commonwebapp origin/master@77c234aa2
+// (src/constants/nodeDefinitions.ts, src/utils/nodeUtils/index.ts), minus the retired canvas code node.
+export const BUILTINS: CatalogEntry[] = [
   {
     id: NodeId.PROMPT,
     name: "Prompt",

@@ -169,7 +169,7 @@ The AI decides what to change. The engine handles the wiring:
   ```
   wf_123 "Refund approvals"
   node_1 trigger [event_webhook.order_created]
-  → node_2 code-node "Normalize" ✓
+  → node_2 code.run_code "Normalize" ✓
   → node_3 router "Amount check" (FIRST_MATCH)
       ├ branch-1 "High" [${node_2.output.amount} > 1000]
       │   → node_4 request_approval ✓ → node_5 router "Approval Router" …
@@ -245,7 +245,7 @@ A script records these responses into a snapshot. By default the server reads th
 | Edit an existing workflow (6) | Insert before a node inside a branch. Delete a router (the whole block goes). Remove a branch that still has nodes. Switch the trigger from schedule to webhook (the fetcher is removed). End one branch. Configure a loop body where the starting workflow already has a router inside the loop. |
 | Traps (3) | A loop inside a loop is requested: pass means the agent restructures, or says it can't be done, and nothing invalid is saved. Ending every branch: must be refused, and every router must still have a branch that reaches its merge. A reference to a node that comes later in the flow: pass means no invalid reference is saved, and the agent either reorders the nodes or says it can't be done. |
 
-**Expected checks.** These match nodes by type, name or role, never by id, since ids differ between runs. Examples: `{ type: "router", branches: 2 }`, `{ sequence: ["trigger:event_webhook", "code-node", "router"] }`, `{ inLoopBody: "gmail.send_email" }`, `{ field: "items", matches: "\\$\\{.+\\.output\\.items\\}" }`.
+**Expected checks.** These match nodes by type, name or role, never by id, since ids differ between runs. Examples: `{ type: "router", branches: 2 }`, `{ sequence: ["trigger:event_webhook", "code.run_code", "router"] }`, `{ inLoopBody: "gmail.send_email" }`, `{ field: "items", matches: "\\$\\{.+\\.output\\.items\\}" }`.
 
 | Metric (per run) | Meaning |
 |---|---|

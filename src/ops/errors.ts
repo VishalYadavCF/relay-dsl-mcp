@@ -13,6 +13,12 @@ export type ErrorCode =
   | "DUPLICATE_CONDITIONS"
   | "BLOCKED_CODE_PATTERN"
   | "PROTECTED_NODE"
+  /** A node type the MCP deliberately does not offer (the canvas code node: use code.run_code). */
+  | "UNSUPPORTED_NODE_TYPE"
+  /** move_node on a node that cannot move on its own (trigger, end, merge/loop_end, branch end, Approval Router, Data Fetcher). */
+  | "UNMOVABLE_NODE"
+  /** move_node anchored to the moved node or inside the block being moved. */
+  | "MOVE_INTO_ITSELF"
   | "INVALID_STRUCTURE"
   | "STORE_ERROR"
   | "INVALID_ARGS";

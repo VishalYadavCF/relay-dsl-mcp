@@ -5,6 +5,12 @@
 #     -e RELAY_API_BASE_URL=http://host.docker.internal:8096/workflowsvc \
 #     -e RELAY_MERCHANT_ID=1 -e RELAY_USER_ID=1 -e MCP_SECRET=<24+ url-safe chars> relay-dsl-mcp
 #
+# Or as your own sandbox merchant through the merchant gateway (defaults to the sandbox gateway). The token file is
+# re-read on every call, so paste a fresh dashboard token into it when it expires; no restart needed:
+#   docker run -d --name relay-dsl-mcp -p 127.0.0.1:3977:3977 \
+#     -v "$PWD/.data/merchant-token:/run/relay-token:ro" -e RELAY_AUTH_TOKEN_FILE=/run/relay-token \
+#     -e MCP_SECRET=<24+ url-safe chars> relay-dsl-mcp
+#
 # Behind a TLS-intercepting proxy, drop its CA bundle at ./extra-ca.pem (gitignored) before building so npm ci
 # can reach the registry.
 FROM node:24.22.1-alpine

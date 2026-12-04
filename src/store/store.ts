@@ -1,8 +1,7 @@
 import { Workflow, WorkflowDsl } from "../dsl/types.js";
 
-export const NAME_PREFIX = process.env.RELAY_NAME_PREFIX ?? "MCP_POC_CREATER";
-
-export const withPrefix = (name: string) => (name.startsWith(NAME_PREFIX) ? name : `${NAME_PREFIX}_${name}`);
+// Workflow names are saved exactly as the caller gives them. (An earlier POC prefixed every name with
+// RELAY_NAME_PREFIX / "MCP_POC_CREATER"; workflows that already carry it keep it, nothing strips it.)
 
 export interface WorkflowStore {
   get(id: string): Promise<Workflow>;

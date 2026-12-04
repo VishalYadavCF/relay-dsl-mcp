@@ -55,8 +55,14 @@ export const BranchInputSchema = z.object({
 
 // Gemini (via hpoc's geminiSafeSchema) rejects propertyNames/const and strips additionalProperties,
 // and OBJECT schemas need at least one declared property — hence a declared connectionId + catchall.
+// connectionId is declared as a string (list_connections returns strings) but a number is accepted too: it is
+// coerced to its string form here and configure.ts saves a numeric id as a number, exactly as the canvas does.
+const ConnectionId = z
+  .preprocess((v) => (typeof v === "number" ? String(v) : v), z.string())
+  .optional()
+  .describe('Connection id from list_connections, e.g. "20" (a number such as 20 is accepted too)');
 export const ConfigObjectSchema = z
-  .object({ connectionId: z.string().optional().describe("Connection id for pieces that need one") })
+  .object({ connectionId: ConnectionId })
   .catchall(z.any())
   .describe("Config fields as described by get_node_type (e.g. { receiver, subject, body }). A JSON string is also accepted.");
 const Config = z.preprocess((v) => (typeof v === "string" ? safeParse(v) : v), ConfigObjectSchema);
@@ -75,7 +81,7 @@ export const OpShapes = {
     config: Config.optional(),
   },
   insert_node: {
-    nodeType: z.string().describe("Node type id from list_node_types (piece action or built-in such as code-node, wait-node)"),
+    nodeType: z.string().describe("Node type id from list_node_types (piece action such as code.run_code, or built-in such as wait-node)"),
     anchor: AnchorSchema,
     name: z.string().optional(),
     config: Config.optional(),
@@ -118,6 +124,7 @@ export const OpShapes = {
     name: z.string().optional(),
   },
   delete_node: { nodeId: z.string() },
+  move_node: { nodeId: z.string(), anchor: AnchorSchema },
   set_workflow_metadata: { name: z.string().optional(), description: z.string().optional() },
 } as const;
 
@@ -165,6 +172,7 @@ export const OperationSchema = z.union([
   opVariant("end_branch"),
   opVariant("configure_node"),
   opVariant("delete_node"),
+  opVariant("move_node"),
   opVariant("set_workflow_metadata"),
 ]);
 
@@ -178,17 +186,22 @@ export type BranchInput = z.infer<typeof BranchInputSchema>;
 
 export const OP_DESCRIPTIONS: Record<OpName, string> = {
   set_trigger: "Set the workflow trigger. Replaces the 'start' placeholder or swaps the existing trigger in place. A schedule trigger automatically adds a Data Fetcher step after it.",
-  insert_node: "Insert one step (piece action or built-in: code-node, prompt-generator-node, set-variable-node, wait-node) at an anchor. Edges, branch membership and layout are handled for you. Request-approval actions also add an Approval Router + merge.",
-  add_router: "Insert a router at an anchor: creates the router, its merge node and one edge per branch.",
+  insert_node: "Insert one step (piece action, or built-in: prompt-generator-node, set-variable-node, wait-node) at an anchor. Edges, branch membership and layout are handled for you. For a code step use the piece action code.run_code (see get_node_type for its contract). Request-approval actions also add an Approval Router + merge (created keys approvalRouter, merge, approvalBranches: branch-approved / branch-rejected).",
+  add_router: "Insert a router at an anchor: creates the router, its merge node and one edge per branch. Branch ids are assigned in the order given: conditional branches get branch-1, branch-2, …, the isDefault branch gets default (no branches given = [branch-1, default]). The result's created map lists them (\"branches\", or \"$r.branches\" with as: \"r\"), so the same batch can fill a branch right away with { inBlock: { blockId: \"$r\", branchId: \"branch-1\" } }.",
   add_loop: "Insert a FOR_EACH loop at an anchor: creates the loop, its loop_end and the body. Put steps in the body with anchor { inBlock: { blockId: <loopId> } }. Loops cannot be nested.",
   configure_loop: "Change a loop's items expression or type.",
-  add_branch: "Add a branch to a router (it starts empty and joins the router's merge).",
+  add_branch: "Add a branch to a router (it starts empty and joins the router's merge; a conditional branch goes before the default one). Returns its id as \"branch\" (e.g. branch-3) plus the router's branch ids in order as \"branches\"; with as: \"b\", later operations can pass branchId: \"$b\".",
   remove_branch: "Remove a router branch and every step inside it.",
   rename_branch: "Rename a router branch.",
   set_branch_conditions: "Set the conditions that select a router branch.",
   configure_router: "Set whether a router runs only the first matching branch or all matching branches.",
   end_branch: "Terminate a router branch (it no longer reaches the merge). Fails if the branch has steps unless discardNodes is true. At least one branch must still reach the merge.",
-  configure_node: "Set configuration fields of a step (see get_node_type for the schema). Pass connectionId for pieces that need a connection.",
+  configure_node: "Set configuration fields of a step (see get_node_type for the schema). Pass connectionId (an id from list_connections, e.g. \"20\") for pieces that need a connection.",
   delete_node: "Delete a step. Deleting a router/loop deletes its whole block; deleting an approval step also deletes its Approval Router.",
+  move_node:
+    "Move an existing step to a new anchor (same anchor forms as insert_node), keeping its id, name, config and connection; edges, branch membership and layout are recomputed for you (never pass positions). " +
+    "A router or loop moves with its whole block (branches/body and merge/loop_end); an approval step moves with its Approval Router. " +
+    "Cannot move: the trigger, end, a Data Fetcher, a merge/loop_end (move its router/loop), a branch end, an Approval Router on its own (move its approval step), " +
+    "into itself (anchor inside the moved block: MOVE_INTO_ITSELF), or a loop into another loop's body (NESTED_LOOP). References are not rewritten: a step that would now read a later step's output fails validation (BAD_REFERENCE), so reorder dependent steps in the same batch.",
   set_workflow_metadata: "Rename the workflow or change its description.",
 };

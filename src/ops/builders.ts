@@ -100,13 +100,10 @@ export function dataFetcherNode(id: string): DslNode {
 }
 
 const BUILTIN_DATA: Record<string, { name: string; displayName: string; description: string; type: string; category: string; icon: string }> = {
-  [NodeId.CODE]: { name: "Code", displayName: "Code", description: "Write and execute custom JavaScript to transform data or run logic", type: NodeType.CODE, category: "utils", icon: "https://cdn.activepieces.com/pieces/code.png" },
   [NodeId.PROMPT]: { name: "Prompt generator", displayName: "Prompt", description: "Prompt generator", type: NodeType.PROMPT, category: "utils", icon: "" },
   [NodeId.SET_VARIABLE]: { name: "Set Variable", displayName: "Set Variable", description: "Set Variable", type: NodeType.SET_VARIABLE, category: "utils", icon: "" },
   [NodeId.WAIT]: { name: "Wait", displayName: "Wait", description: "Pause the agent for a specified duration before continuing", type: NodeType.WAIT, category: "wait", icon: "default" },
 };
-
-export const DEFAULT_CODE = "export const code = (input) => {\n  return input;\n};";
 
 export function builtinNode(id: string, builtinId: string, name?: string): DslNode {
   const d = BUILTIN_DATA[builtinId];
@@ -117,7 +114,6 @@ export function builtinNode(id: string, builtinId: string, name?: string): DslNo
     data: { id: builtinId, name: name ?? d.name, displayName: d.displayName, description: d.description, type: d.type, category: d.category, icon: d.icon, version: 1, properties: [], parameters: {} },
   };
   if (builtinId === NodeId.WAIT) node.executionInfo = { waitType: "duration", durationValue: "5", durationUnit: "minutes" };
-  if (builtinId === NodeId.CODE) node.executionInfo = { config: { sourceCode: { code: DEFAULT_CODE }, arguments: {} } };
   if (builtinId === NodeId.PROMPT) node.executionInfo = { config: { template: "", variables: {} } };
   if (builtinId === NodeId.SET_VARIABLE) node.executionInfo = { config: { variables: {} } };
   return node;

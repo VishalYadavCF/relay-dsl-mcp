@@ -1,5 +1,11 @@
-import { BUILTINS } from "./builtin.js";
+import { BUILTINS, PIECE_GUIDANCE } from "./builtin.js";
 import { CatalogEntry, ConfigSchema, truncate } from "./types.js";
+
+function withGuidance(e: CatalogEntry): CatalogEntry {
+  const g = PIECE_GUIDANCE[e.id];
+  if (!g) return e;
+  return { ...e, structuralNote: e.structuralNote ?? g.structuralNote, outputs: e.outputs ?? g.outputs, example: e.example ?? g.example };
+}
 
 export class Catalog {
   private readonly byId = new Map<string, CatalogEntry>();
@@ -13,9 +19,12 @@ export class Catalog {
     return new Catalog([...BUILTINS]);
   }
 
-  /** The full catalog for one request: the built-in nodes plus the triggers and piece actions loaded live. */
+  /**
+   * The full catalog for one request: the built-in nodes plus the triggers and piece actions loaded live, with
+   * the MCP's drafting guidance (PIECE_GUIDANCE) added where the live entry does not already carry it.
+   */
   static withLive(liveEntries: CatalogEntry[]) {
-    return new Catalog([...liveEntries, ...BUILTINS]);
+    return new Catalog([...liveEntries.map(withGuidance), ...BUILTINS]);
   }
 
   get(id: string) {
