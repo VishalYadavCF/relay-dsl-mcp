@@ -3,6 +3,7 @@
 // and the live catalog so both always act as the same merchant.
 
 import { readFileSync } from "node:fs";
+import type { WorkflowDsl } from "./dsl/types.js";
 
 /**
  * Where relay calls go and as whom. Two modes:
@@ -84,9 +85,38 @@ export function gatewayError(target: RelayTarget, body: unknown): string | undef
   return /unauthori[sz]ed/i.test(msg) ? `${msg} (merchant token missing or expired: refresh it)` : msg;
 }
 
+/** Body of workflowsvc's node test (POST /wfcd/v1/node-catalog/test-action/{workflowId}/{nodeId}). */
+export interface TestActionBody {
+  nodeName: string;
+  actionName: string;
+  pieceVersion: string;
+  versionNumber: number;
+  auth?: { mode: "connection"; connectionId: number };
+  input: Record<string, unknown>;
+}
+
+/** workflowsvc's reply to a node test: { status, message, data: TestActionNodeResponse }. */
+export interface TestActionResult {
+  status?: string;
+  message?: string;
+  data?: {
+    executionId?: number;
+    taskId?: number;
+    executionCallStatus?: string;
+    pluginResponse?: { status?: string; output?: unknown; duration?: number } | null;
+    error?: unknown;
+    message?: string | null;
+    asyncTask?: boolean;
+  };
+}
+
 export interface WfcdClient {
   triggerExamplePayload(eventId: string): Promise<unknown>;
   connectionsFor(piece: string): Promise<{ id: string; name: string }[]>;
+  /** The workflow as workflowsvc has it saved (latest version), which is what a node test runs. */
+  savedWorkflow(workflowId: string): Promise<{ versionNumber?: number; workflowUiDsl?: WorkflowDsl }>;
+  /** Runs one piece-action step on its own: the same node test as the builder's "Test step". */
+  testAction(workflowId: string, nodeId: string, body: TestActionBody): Promise<TestActionResult>;
 }
 
 /** Authenticated GET against workflowsvc as the configured merchant/user; shared by the client and the live catalog. */
@@ -104,8 +134,39 @@ export function createWfcdGet(identity: RelayTarget) {
   };
 }
 
+/** Authenticated POST against workflowsvc as the configured merchant/user. */
+function createWfcdPost(identity: RelayTarget) {
+  return async function post<T>(path: string, body: unknown, timeoutMs = 60_000): Promise<T> {
+    const res = await fetch(relayUrl(identity, path), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...relayHeaders(identity) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    }).catch((e) => {
+      throw new Error(`POST ${path} failed: ${e?.message ?? e} (is the QA network/VPN reachable?)`);
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      // workflowsvc reports failures as RFC 7807 problems; its `detail` is the readable cause (e.g. the piece's own error).
+      let problem: { title?: unknown; detail?: unknown } | undefined;
+      try {
+        problem = JSON.parse(text);
+      } catch {
+        /* not JSON */
+      }
+      const reason = typeof problem?.detail === "string" ? `${problem.title ? `${problem.title}: ` : ""}${problem.detail}` : text.slice(0, 500);
+      throw new Error(`POST ${path} → HTTP ${res.status}: ${reason}`);
+    }
+    const parsed = text ? JSON.parse(text) : undefined;
+    const err = gatewayError(identity, parsed);
+    if (err) throw new Error(`POST ${path} → ${err}`);
+    return parsed as T;
+  };
+}
+
 export function createWfcdClient(identity: WfcdIdentity): WfcdClient {
   const get = createWfcdGet(identity);
+  const post = createWfcdPost(identity);
 
   /** The example event payload a trigger emits — what `${<triggerNodeId>.output.<path>}` reads from. */
   async function triggerExamplePayload(eventId: string): Promise<unknown> {
@@ -127,5 +188,13 @@ export function createWfcdClient(identity: WfcdIdentity): WfcdClient {
     return out;
   }
 
-  return { triggerExamplePayload, connectionsFor };
+  async function savedWorkflow(workflowId: string) {
+    return get<{ versionNumber?: number; workflowUiDsl?: WorkflowDsl }>(`/wfcd/v1/workflows/${encodeURIComponent(workflowId)}`);
+  }
+
+  async function testAction(workflowId: string, nodeId: string, body: TestActionBody) {
+    return post<TestActionResult>(`/wfcd/v1/node-catalog/test-action/${encodeURIComponent(workflowId)}/${encodeURIComponent(nodeId)}`, body);
+  }
+
+  return { triggerExamplePayload, connectionsFor, savedWorkflow, testAction };
 }

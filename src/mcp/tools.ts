@@ -2,12 +2,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { appendFileSync } from "node:fs";
 import { z } from "zod";
 import { Catalog } from "../catalog/catalog.js";
-import { Workflow } from "../dsl/types.js";
+import { NodeType, Workflow } from "../dsl/types.js";
 import { applyOperations, withVersionBump } from "../engine.js";
 import { FlatOperationSchema, OP_DESCRIPTIONS, OP_NAMES, OpName, OpShapes, Operation, OperationSchema } from "../ops/schemas.js";
-import { StoreError, WorkflowStore } from "../store/index.js";
+import { resolveReferences } from "../run/references.js";
+import { ApiStore, StoreError, WorkflowStore } from "../store/index.js";
 import { validate } from "../validate/validate.js";
-import type { WfcdClient } from "../wfcd.js";
+import type { TestActionResult, WfcdClient } from "../wfcd.js";
 import { nodeDetails, renderTree } from "../view/tree.js";
 
 const GUIDE =
@@ -222,6 +223,86 @@ export function registerTools(mcp: McpServer, store: WorkflowStore, catalog: Cat
       } catch (e) {
         return storeFail(e);
       }
+    },
+  );
+
+  // ── run one step ────────────────────────────────────────────────────────────
+  server.registerTool(
+    "run_node",
+    {
+      description:
+        "Run ONE piece-action step (e.g. Shopify, Gmail, Slack) of a workflow saved in Relay on its own and return its output: the same node test as the builder's \"Test step\" button, using the step's saved config and connection. " +
+        "It really calls the connected account, so a create/update/delete/send action takes effect: run those only when the user asked to. Each run counts as an agent run for the merchant. " +
+        "Fill the step's ${...} references with `outputs`: sample output of earlier steps keyed by node id, e.g. a trigger's event payload { node_1: { query: \"necklace\" } } (see get_trigger_payload) or the `output` an earlier run_node returned. " +
+        "`variables` fills ${workflow.variables.<name>}; `input` overrides config fields for this run only. Nothing is saved. Routers, prompts, triggers and other built-in steps cannot be run on their own.",
+      inputSchema: {
+        workflowId: z.string(),
+        nodeId: z.string().describe("Id of a piece-action step, e.g. node_2 (see get_workflow)"),
+        outputs: z.record(z.string(), z.any()).optional().describe("Sample output of earlier steps by node id, used to fill ${<nodeId>.output...} references"),
+        variables: z.record(z.string(), z.any()).optional().describe("Values for ${workflow.variables.<name>} references"),
+        input: z.record(z.string(), z.any()).optional().describe("Config fields to override for this run only (not saved)"),
+      },
+      annotations: { destructiveHint: true, openWorldHint: true },
+    },
+    async ({ workflowId, nodeId, outputs, variables, input }) => {
+      const fail = (code: string, message: string, hint?: string, extra: Json = {}) => text({ ok: false, errors: [{ code, message, ...(hint && { hint }) }], ...extra }, true);
+      if (!(store instanceof ApiStore)) {
+        return fail("RUN_NEEDS_API_STORE", "run_node runs workflows saved in Relay, but this server keeps workflows in local files.", "Restart the server with RELAY_STORE=api.");
+      }
+      let saved: Awaited<ReturnType<WfcdClient["savedWorkflow"]>>;
+      try {
+        saved = await wfcd.savedWorkflow(workflowId);
+      } catch (e) {
+        return storeFail(e);
+      }
+      const node = saved.workflowUiDsl?.nodes?.find((n) => n.id === nodeId);
+      if (!node) return fail("NODE_NOT_FOUND", `Workflow ${workflowId} has no step '${nodeId}'.`, "Use get_workflow for the step ids.");
+      const ei = (node.executionInfo ?? {}) as { plugin?: { id?: string; version?: string }; actionName?: string; auth?: { connectionId?: number | string }; config?: Json };
+      if (node.type !== NodeType.ACTION || !ei.plugin?.id || !ei.actionName) {
+        return fail("NOT_RUNNABLE", `'${nodeId}' is a ${node.type} step; only piece-action steps can be run on their own.`, "Test routers, prompts and triggers with a whole-workflow test in the Relay builder.");
+      }
+      if (typeof saved.versionNumber !== "number") return fail("RUN_FAILED", `workflowsvc returned no versionNumber for workflow ${workflowId}.`);
+
+      const { value, unresolved } = resolveReferences({ ...(ei.config ?? {}), ...(input ?? {}) }, { outputs, variables });
+      if (unresolved.length) {
+        const need = [...new Set(unresolved.map((r) => r.slice(2).split(/[.[]/)[0]))];
+        return fail(
+          "UNRESOLVED_REFERENCES",
+          `No sample data for: ${unresolved.join(", ")}. Nothing was run.`,
+          `Pass outputs for ${need.join(", ")} (e.g. outputs: { ${need[0]}: { ... } }). For a trigger use get_trigger_payload; for an earlier step, run it with run_node first and pass its output.`,
+        );
+      }
+      const connectionId = ei.auth?.connectionId;
+      const action = `${ei.plugin.id}.${ei.actionName}`;
+      let res: TestActionResult;
+      try {
+        res = await wfcd.testAction(workflowId, nodeId, {
+          nodeName: ei.plugin.id,
+          actionName: ei.actionName,
+          pieceVersion: ei.plugin.version ?? "",
+          versionNumber: saved.versionNumber,
+          ...(connectionId != null && connectionId !== "" && { auth: { mode: "connection" as const, connectionId: Number(connectionId) } }),
+          input: value as Json,
+        });
+      } catch (e) {
+        return fail("RUN_FAILED", String((e as Error)?.message ?? e), "Check the step's config and connection (the connection's token may have expired).", { action });
+      }
+      const d = res.data ?? {};
+      const status = d.executionCallStatus ?? res.status ?? "UNKNOWN";
+      const result = {
+        workflowId,
+        nodeId,
+        action,
+        status,
+        executionId: d.executionId,
+        durationMs: d.pluginResponse?.duration,
+        output: d.pluginResponse?.output,
+        ...(d.error != null && { error: d.error }),
+        ...((d.message || res.message) && { message: d.message || res.message }),
+      };
+      if (status === "COMPLETED") return text({ ok: true, ...result, next: `To run a later step that reads this one, pass this output as outputs.${nodeId}.` });
+      if (d.asyncTask) return text({ ok: true, ...result, note: "The step is still running (e.g. waiting for an approval); see the run in Relay." });
+      return text({ ok: false, ...result, errors: [{ code: "RUN_FAILED", message: `The step ended with status ${status}.` }] }, true);
     },
   );
 
